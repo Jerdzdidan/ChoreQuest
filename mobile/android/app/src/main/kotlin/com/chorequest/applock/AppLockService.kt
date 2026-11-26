@@ -32,8 +32,10 @@ import java.util.concurrent.Executors
  *   bought here, a few seconds before the one before runs out, while the
  *   app is still in front. No answer means no minute: the app locks when
  *   the paid one ends.
- * - A grown-up's unlock lasts while the app is in front, and ends once it
- *   has been away for a little while, or the screen turns off.
+ * - Leaving a locked app locks it again. A child's countdown stops when
+ *   another app or the home screen comes to the front, or the screen turns
+ *   off, and what is left of the paid minute is banked for their next
+ *   unlock. A grown-up's unlock ends at the same moments.
  * - It reports to the server every 15 minutes and whenever a permission
  *   changes, and tells whoever holds the phone when a permission App Lock
  *   needs is taken away (rule 10, AL-4).
@@ -166,16 +168,25 @@ class AppLockService : Service() {
     /** Keeps the grown-up's pass and the child's minutes up to date. Holds AppLockState's lock. */
     private fun follow(inFront: String, now: Long) {
         AppLockState.grownUp?.let { pass ->
-            if (pass.pkg == inFront) pass.lastInFront = now
-            val gone = if (pass.lastInFront == 0L) {
-                now - pass.grantedAt > PASS_FIRST_MS
-            } else {
-                now - pass.lastInFront > PASS_AWAY_MS
+            when {
+                pass.pkg == inFront -> pass.lastInFront = now
+                // Not up yet: ChoreQuest's lock screen is still in front.
+                pass.lastInFront == 0L -> if (now - pass.grantedAt > OPEN_WITHIN_MS) AppLockState.grownUp = null
+                // Left the app: it locks again the next time it comes up.
+                !passesThrough(inFront) -> AppLockState.grownUp = null
             }
-            if (gone) AppLockState.grownUp = null
         }
 
         val session = AppLockState.child ?: return
+        if (inFront == session.pkg) {
+            session.seen = true
+        } else {
+            val left = if (session.seen) !passesThrough(inFront) else now - session.startedAt > OPEN_WITHIN_MS
+            if (left) {
+                pauseChild(session, now)
+                return
+            }
+        }
         if (session.more && !session.requesting && inFront == session.pkg && now >= session.paidUntil - EARLY_MS) {
             buyMinute(session)
         }
@@ -241,7 +252,13 @@ class AppLockService : Service() {
                 session.requesting = false
                 when (answer.status) {
                     201 -> {
-                        session.paidUntil += MINUTE_MS
+                        if (session.paused) {
+                            // The child left while it was being bought: the
+                            // server spent it, so it waits for their next unlock.
+                            AppLockState.banked[session.childId] = (AppLockState.banked[session.childId] ?: 0L) + MINUTE_MS
+                        } else {
+                            session.paidUntil += MINUTE_MS
+                        }
                         session.balanceAfter = answer.body?.optInt("balance_minutes", 0) ?: 0
                         if (session.balanceAfter <= 0) session.more = false
                     }
@@ -267,13 +284,25 @@ class AppLockService : Service() {
         network.execute { AppLockHttp.post("$base/logout", JSONObject(), session.token) }
     }
 
+    /** The child left: the countdown stops and the rest of the minute is banked. Holds AppLockState's lock. */
+    private fun pauseChild(session: AppLockState.ChildSession, now: Long) {
+        AppLockState.pause(session, now)
+        endChild(session)
+    }
+
     private fun endForScreenOff() {
         synchronized(AppLockState) {
             AppLockState.grownUp = null
-            AppLockState.child?.let { endChild(it) }
+            AppLockState.child?.let { pauseChild(it, System.currentTimeMillis()) }
         }
         updateCountdown()
     }
+
+    /**
+     * Android's own screens that can come up over an app without the person
+     * leaving it: a permission prompt, the app chooser, System UI.
+     */
+    private fun passesThrough(pkg: String): Boolean = pkg in PASS_THROUGH
 
     private fun warnLastMinute(session: AppLockState.ChildSession) {
         val label = label(this, session.pkg)
@@ -465,9 +494,16 @@ class AppLockService : Service() {
         /** ...and the app stays open this long past it while the answer is on its way. */
         private const val GRACE_MS = 3_000L
 
-        private const val PASS_FIRST_MS = 20_000L
-        private const val PASS_AWAY_MS = 10_000L
+        /** How long an unlocked app has to come up after the lock screen hands it over. */
+        private const val OPEN_WITHIN_MS = 20_000L
         private const val RELAUNCH_MS = 1_500L
+
+        private val PASS_THROUGH = setOf(
+            "android",
+            "com.android.systemui",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
+        )
         private const val REASON_KEPT_MS = 15_000L
         private const val HEALTH_EVERY_MS = 5_000L
         private const val REPORT_EVERY_MS = 15 * 60_000L

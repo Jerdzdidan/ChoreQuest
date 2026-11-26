@@ -108,28 +108,47 @@ class AppLockChannel(private val activity: Activity, messenger: BinaryMessenger)
                 synchronized(AppLockState) { AppLockState.pending = null }
                 result.success(null)
             }
-            // The lock screen bought the first minute (opening: true); the
-            // watcher buys the rest.
+            // What is left of a minute already spent, from the child's last
+            // time in a locked app.
+            "bankedMs" -> {
+                val childId = call.argument<Number>("child_id")?.toInt()
+                result.success(synchronized(AppLockState) { childId?.let { AppLockState.banked[it] } ?: 0L })
+            }
+            // Either the lock screen bought the first minute (opening: true),
+            // or (use_bank) the child goes on with what they banked. The
+            // watcher buys the rest. Any banked time is used up here, so it
+            // is never lost and never used twice. False when use_bank finds
+            // nothing banked any more: the lock screen then buys a minute.
             "startChildSession" -> {
                 val pkg = call.argument<String>("package")
                 val token = call.argument<String>("token")
-                if (pkg == null || token == null) {
-                    result.error("app_lock", "package and token are needed", null)
+                val childId = call.argument<Number>("child_id")?.toInt()
+                if (pkg == null || token == null || childId == null) {
+                    result.error("app_lock", "package, token and child_id are needed", null)
                     return
                 }
-                val replaced = synchronized(AppLockState) {
+                val useBank = call.argument<Boolean>("use_bank") ?: false
+                val now = System.currentTimeMillis()
+                val (started, replaced) = synchronized(AppLockState) {
+                    // A session still open is another app left behind: bank it first.
                     val before = AppLockState.child
+                    before?.let { AppLockState.pause(it, now) }
+                    val bank = AppLockState.banked[childId] ?: 0L
+                    if (useBank && bank <= 0L) return@synchronized false to before
+                    AppLockState.banked.remove(childId)
                     AppLockState.child = AppLockState.ChildSession(
+                        childId = childId,
                         pkg = pkg,
                         token = token,
-                        paidUntil = System.currentTimeMillis() + 60_000L,
+                        paidUntil = now + bank + (if (useBank) 0L else 60_000L),
                         balanceAfter = call.argument<Int>("balance_after") ?: 0,
+                        startedAt = now,
                     )
                     AppLockState.pending = null
-                    before
+                    true to before
                 }
                 if (replaced != null && replaced.token != token) signOut(replaced.token)
-                result.success(null)
+                result.success(started)
             }
             "allowGrownUp" -> {
                 val pkg = call.argument<String>("package")

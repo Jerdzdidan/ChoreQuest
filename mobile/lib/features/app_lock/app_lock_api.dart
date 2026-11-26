@@ -72,6 +72,13 @@ class AppLockApi {
     return body['balance_minutes'] as int? ?? 0;
   }
 
+  /// The child's balance now, for going on with banked time: no minute is
+  /// bought, so nothing is spent.
+  Future<int> balance({required String token}) async {
+    final body = await _clientFor(token).get('/my/balance');
+    return body['balance_minutes'] as int? ?? 0;
+  }
+
   /// A grown-up's PIN, through the ordinary PIN sign-in with its five tries.
   Future<GrownUpPass> grownUpWithPin({
     required String householdCode,

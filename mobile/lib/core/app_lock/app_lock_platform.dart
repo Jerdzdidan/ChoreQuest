@@ -41,9 +41,21 @@ abstract class AppLockPlatform {
 
   Future<void> clearLock();
 
-  /// After the first minute is bought: the watcher buys the rest, with
-  /// [token], and counts down.
-  Future<void> startChildSession({required String package, required String token, required int balanceAfter});
+  /// Milliseconds left of a minute the server already spent for [childId],
+  /// kept when they last left a locked app or the screen turned off.
+  Future<int> bankedMs(int childId);
+
+  /// After the first minute is bought, or with [useBank] on what
+  /// [bankedMs] said is left: the watcher buys the rest, with [token], and
+  /// counts down. Any banked time is added either way. False when [useBank]
+  /// finds nothing banked any more, and the lock screen should buy a minute.
+  Future<bool> startChildSession({
+    required String package,
+    required String token,
+    required int childId,
+    required int balanceAfter,
+    bool useBank = false,
+  });
 
   /// After a grown-up's unlock is recorded.
   Future<void> allowGrownUp(String package);
@@ -170,8 +182,24 @@ class MethodChannelAppLock implements AppLockPlatform {
   Future<void> clearLock() => _call<void>('clearLock');
 
   @override
-  Future<void> startChildSession({required String package, required String token, required int balanceAfter}) =>
-      _call<void>('startChildSession', {'package': package, 'token': token, 'balance_after': balanceAfter});
+  Future<int> bankedMs(int childId) async => await _call<int>('bankedMs', {'child_id': childId}) ?? 0;
+
+  @override
+  Future<bool> startChildSession({
+    required String package,
+    required String token,
+    required int childId,
+    required int balanceAfter,
+    bool useBank = false,
+  }) async =>
+      await _call<bool>('startChildSession', {
+        'package': package,
+        'token': token,
+        'child_id': childId,
+        'balance_after': balanceAfter,
+        'use_bank': useBank,
+      }) ??
+      false;
 
   @override
   Future<void> allowGrownUp(String package) => _call<void>('allowGrownUp', {'package': package});

@@ -21,7 +21,8 @@ import 'app_lock_api.dart';
 /// - A child picks their face and types their PIN. The server spends their
 ///   first minute, which records the unlock, and the watcher spends each
 ///   minute after it while the app is open. With no minutes: "No time left
-///   yet. Finish a quest to earn more."
+///   yet. Finish a quest to earn more." Leaving the app stops the countdown,
+///   and what was left of the minute is used first at their next unlock.
 /// - A grown-up picks their face and types their PIN, or their password when
 ///   their PIN is off or this phone has not seen their password. The unlock
 ///   is recorded before the app opens (rule 10).
@@ -37,6 +38,10 @@ class LockScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<LockScreen> createState() => _LockScreenState();
 }
+
+/// Banked time shorter than this is not worth opening the app on. It is not
+/// lost: it is added to the next minute bought.
+const _bankWorthUsingMs = 2000;
 
 /// What the lock screen needs before it can show anyone.
 class _LockData {
@@ -134,8 +139,25 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       return e.message;
     }
     try {
-      final balance = await _api.openWithMinute(token: token, deviceKey: data.deviceKey, package: _request.package);
-      await _platform.startChildSession(package: _request.package, token: token, balanceAfter: balance);
+      // Time left from the last locked app they left goes first; only then
+      // is a new minute bought.
+      final banked = await _platform.bankedMs(child.id) >= _bankWorthUsingMs &&
+          await _platform.startChildSession(
+            package: _request.package,
+            token: token,
+            childId: child.id,
+            balanceAfter: await _api.balance(token: token),
+            useBank: true,
+          );
+      if (!banked) {
+        final balance = await _api.openWithMinute(token: token, deviceKey: data.deviceKey, package: _request.package);
+        await _platform.startChildSession(
+          package: _request.package,
+          token: token,
+          childId: child.id,
+          balanceAfter: balance,
+        );
+      }
     } on ApiRejected catch (e) {
       await _api.signOut(token);
       if (e.statusCode == 409) {

@@ -37,13 +37,22 @@ class TrackLevel {
 }
 
 String kindOf(CosmeticCategory category) => switch (category) {
-      CosmeticCategory.body => 'Body',
-      CosmeticCategory.outfit => 'Outfit',
+      CosmeticCategory.body => 'Skin',
+      CosmeticCategory.face => 'Face',
+      CosmeticCategory.hair => 'Hair',
+      CosmeticCategory.dye => 'Hair colour',
+      CosmeticCategory.outfit => 'Top',
+      CosmeticCategory.bottom => 'Bottoms',
+      CosmeticCategory.shoes => 'Shoes',
       CosmeticCategory.headwear => 'Hat',
       CosmeticCategory.pet => 'Pet',
       CosmeticCategory.rug => 'Rug',
       CosmeticCategory.wall => 'Wall art',
       CosmeticCategory.plant => 'Plant',
+      CosmeticCategory.curtain => 'Curtains',
+      CosmeticCategory.lamp => 'Lamp',
+      CosmeticCategory.seat => 'Seat',
+      CosmeticCategory.appliance => 'Furniture',
     };
 
 /// The registry key for taking a hat or a pet off (headwear.dart, pets.dart):
@@ -58,14 +67,14 @@ const _nothing = 'none';
 /// Pure: it reads only the registries, so it needs no table and no request,
 /// and a new registry entry appears on the track by itself. Levels with
 /// nothing to unlock are left out, and so are "No hat", "No pet" and the
-/// bodies: who a child is is a choice, not a reward.
+/// skins, faces and hair styles: who a child is is a choice, not a reward.
 List<TrackLevel> rewardTrack() {
   final byLevel = <int, List<TrackReward>>{};
 
   for (final category in CosmeticCategory.values) {
-    if (category == CosmeticCategory.body) continue;
+    if (isIdentity(category)) continue;
     for (final MapEntry(:key, value: style) in cosmeticsIn(category).entries) {
-      if (key == _nothing) continue;
+      if (key == _nothing || style.retired) continue;
       byLevel.putIfAbsent(style.unlockLevel, () => []).add(
             TrackReward(
               title: style.title,

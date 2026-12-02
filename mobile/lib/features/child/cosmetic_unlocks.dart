@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../core/models/cosmetics.dart';
 import '../../shared/cosmetics.dart';
 import 'child_api.dart';
@@ -12,6 +14,8 @@ class CosmeticUnlocks {
   CosmeticUnlocks(this.api);
 
   final ChildApi api;
+
+  static const _perRequest = 100;
 
   /// The highest level fully recorded since this screen opened.
   int? _recordedUpTo;
@@ -39,7 +43,11 @@ class CosmeticUnlocks {
   Future<List<(CosmeticCategory, String)>> _sync(int level) async {
     final wardrobe = await api.cosmetics();
     final missing = unlocksToRecord(level, wardrobe);
-    if (missing.isNotEmpty) await api.recordUnlocked(missing);
+    // The server takes at most 100 items a request; a new child starts with
+    // more than that across every category.
+    for (var from = 0; from < missing.length; from += _perRequest) {
+      await api.recordUnlocked(missing.sublist(from, math.min(from + _perRequest, missing.length)));
+    }
     _recordedUpTo = level;
     return missing;
   }

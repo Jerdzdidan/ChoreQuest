@@ -15,8 +15,10 @@ class CosmeticStyle {
     required this.background,
     this.emoji,
     this.asset,
-    this.layer,
+    this.piece,
+    this.sprite,
     this.unlockLevel = 1,
+    this.retired = false,
   });
 
   final String title;
@@ -32,17 +34,56 @@ class CosmeticStyle {
   /// The icon: what wardrobe tiles, unlock lists and reward callouts show.
   final String? asset;
 
-  /// What the character wears: a picture the size of the whole character,
-  /// drawn so the item is already in place, under assets/cosmetics/layers/
-  /// (written by tools/export_layers.py). Only bodies, outfits and headwear
-  /// have one; without it the portrait shows [asset] as a sticker instead.
-  final String? layer;
+  /// What the character wears: the name of the piece in the LPC sheets
+  /// tools/export_character.php writes to assets/character/, such as
+  /// `tee_red` or `amber`. Only the character's own categories have one;
+  /// character_looks.dart turns the pieces into the layers to draw.
+  final String? piece;
+
+  /// A pet that walks: its frame strips. Only pets have one; a pet without
+  /// one is drawn as its [asset] and hops instead of walking.
+  final PetSprite? sprite;
 
   /// The level a child must reach to unlock it. Levels come from
   /// lib/shared/leveling.dart; 1 means from the start.
   final int unlockLevel;
 
-  bool unlockedAt(int level) => unlockLevel <= level;
+  /// No longer offered: no level unlocks it, and the wardrobe shows it only
+  /// to a child who already has it, so nothing a child owns is taken away.
+  final bool retired;
+
+  bool unlockedAt(int level) => !retired && unlockLevel <= level;
+}
+
+/// A walking pet's pictures, written by tools/export_pets.php: two strips
+/// of equal frames side by side, every frame cut to the same box so the feet
+/// stay on one line, and every pet facing left as drawn.
+class PetSprite {
+  const PetSprite({
+    required this.walk,
+    required this.walkFrames,
+    required this.idle,
+    required this.idleFrames,
+    required this.frameWidth,
+    required this.frameHeight,
+    required this.height,
+  });
+
+  /// The walk cycle strip and its number of frames.
+  final String walk;
+  final int walkFrames;
+
+  /// Standing still: its strip and number of frames.
+  final String idle;
+  final int idleFrames;
+
+  /// One frame's size in the strip's own pixels.
+  final int frameWidth;
+  final int frameHeight;
+
+  /// How tall the pet stands beside the character, as a share of the
+  /// character's height: a cat comes up to the knee, a deer to the shoulder.
+  final double height;
 }
 
 /// A cosmetic's picture: the drawn asset when there is one, otherwise its

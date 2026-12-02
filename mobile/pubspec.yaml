@@ -31,14 +31,14 @@ flutter:
   uses-material-design: true
 
   # Free art (L1): Kenney's packs, CC0, and game-icons.net badges, CC BY 3.0.
+  # The character is LPC (tools/export_character.php) and the room's
+  # furniture LPC Revised (tools/export_room.php), OGA-BY / CC-BY 3.0.
   # The credits screen names every author the licence asks for.
   assets:
-    - assets/cosmetics/layers/
-    - assets/cosmetics/icons/
+    - assets/character/
+    - assets/character/icons/
+    - assets/room/
     - assets/cosmetics/pets/
-    - assets/cosmetics/rugs/
-    - assets/cosmetics/wall/
-    - assets/cosmetics/plants/
     - assets/cosmetics/chapters/
     - assets/badges/
     # Alarm sounds (PS-8): Kenney's "85 Short music jingles", CC0.

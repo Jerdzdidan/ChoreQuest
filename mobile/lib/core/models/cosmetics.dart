@@ -1,15 +1,26 @@
 /// What a cosmetic slots into. One item of each can be on at a time, and the
-/// name is what the server stores. Each room slot is its own category, so a
-/// rug, a picture and a plant can all be on at once. The first three are the
-/// character's layers, bottom to top: body, outfit, headwear.
+/// name is what the server stores. The first eight dress the character:
+/// [body] is the skin tone, [dye] the hair's colour, [outfit] the top and
+/// [headwear] the hat. Each room slot is its own category, so a rug, a
+/// picture, a plant, curtains, a lamp, a seat and a big piece of furniture
+/// can all be in the room at once.
 enum CosmeticCategory {
   body,
+  face,
+  hair,
+  dye,
   outfit,
+  bottom,
+  shoes,
   headwear,
   pet,
   rug,
   wall,
-  plant;
+  plant,
+  curtain,
+  lamp,
+  seat,
+  appliance;
 
   /// Null for a category this version of the app does not know.
   static CosmeticCategory? parse(String? raw) {

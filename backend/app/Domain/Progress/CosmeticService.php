@@ -20,11 +20,16 @@ use Illuminate\Support\Facades\DB;
 class CosmeticService
 {
     /**
-     * What a cosmetic slots into. Each room slot is its own category, so a
-     * rug, a picture and a plant can all be on at once. A body (AV-3) is the
-     * character's skin and hair; every body is open from level 1.
+     * What a cosmetic slots into. The first eight dress the character: a
+     * body is its skin tone, a dye its hair colour, an outfit its top. Skin,
+     * face and hair are open from level 1. Each room slot is its own
+     * category, so everything in the room can be on at once. The column is
+     * 20 characters; every name here fits.
      */
-    public const CATEGORIES = ['body', 'outfit', 'headwear', 'pet', 'rug', 'wall', 'plant'];
+    public const CATEGORIES = [
+        'body', 'face', 'hair', 'dye', 'outfit', 'bottom', 'shoes', 'headwear', 'pet',
+        'rug', 'wall', 'plant', 'curtain', 'lamp', 'seat', 'appliance',
+    ];
 
     /**
      * Records items as unlocked for this child.

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/cosmetics.dart';
+import '../../shared/character_looks.dart';
+import '../../shared/cosmetic_style.dart';
 import '../../shared/cosmetics.dart';
 import '../../shared/leveling.dart';
 import 'child_providers.dart';
@@ -32,8 +34,40 @@ class WardrobeController extends AsyncNotifier<Wardrobe> {
 }
 
 /// What a category shows as worn: the item on, or the registry's default when
-/// the child has not chosen one.
-String wornIn(Wardrobe wardrobe, CosmeticCategory category) =>
-    wardrobe.equippedIn(category) ?? defaultKeyFor(category);
+/// the child has not chosen one or chose something this version no longer
+/// knows.
+String wornIn(Wardrobe wardrobe, CosmeticCategory category) {
+  final key = wardrobe.equippedIn(category);
+  return (key == null ? null : currentKey(category, key)) ?? defaultKeyFor(category);
+}
 
 String defaultKeyFor(CosmeticCategory category) => cosmeticsIn(category).keys.first;
+
+/// The item [wardrobe] shows in [category]; the defaults while it loads.
+CosmeticStyle wornStyle(Wardrobe? wardrobe, CosmeticCategory category) {
+  final key = wardrobe == null ? defaultKeyFor(category) : wornIn(wardrobe, category);
+  return cosmeticsIn(category)[key] ?? cosmeticsIn(category).values.first;
+}
+
+/// The child's character as [wardrobe] dresses it.
+CharacterLook lookOf(Wardrobe? wardrobe) {
+  CosmeticStyle worn(CosmeticCategory category) => wornStyle(wardrobe, category);
+  final top = worn(CosmeticCategory.outfit);
+  final bottom = worn(CosmeticCategory.bottom);
+  final hat = worn(CosmeticCategory.headwear);
+
+  return CharacterLook(
+    skin: worn(CosmeticCategory.body).piece!,
+    face: worn(CosmeticCategory.face).piece!,
+    hair: worn(CosmeticCategory.hair).piece!,
+    dye: worn(CosmeticCategory.dye).piece!,
+    top: top.piece!,
+    bottom: bottom.piece!,
+    shoes: worn(CosmeticCategory.shoes).piece!,
+    hat: hat.piece,
+    description: [
+      'Your character, wearing the ${top.title} and ${bottom.title}',
+      if (hat.piece != null) 'and the ${hat.title}',
+    ].join(' '),
+  );
+}

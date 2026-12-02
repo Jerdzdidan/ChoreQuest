@@ -24,16 +24,26 @@ class CategoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = cosmeticsIn(category);
     final worn = wardrobe;
     final wearing = worn == null ? defaultKeyFor(category) : wornIn(worn, category);
+
+    // In the order a child earns them: by unlock level, and in registry order
+    // within a level, so the default stays first. A retired item shows only
+    // to a child who already has it.
+    final items = [
+      for (final (i, entry) in cosmeticsIn(category).entries.indexed)
+        if (!entry.value.retired || entry.key == wearing || (worn?.owns(category, entry.key) ?? false)) (i, entry),
+    ]..sort((a, b) {
+        final byLevel = a.$2.value.unlockLevel.compareTo(b.$2.value.unlockLevel);
+        return byLevel != 0 ? byLevel : a.$1.compareTo(b.$1);
+      });
 
     return SizedBox(
       height: 140,
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
-          for (final entry in items.entries)
+          for (final (_, entry) in items)
             CosmeticTile(
               style: entry.value,
               state: entry.key == wearing

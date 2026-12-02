@@ -1,0 +1,17 @@
+Pet sprites, from OpenGameArt.org. All three are CC0 1.0 (public domain);
+none asks for attribution, and ChoreQuest names them on its credits screen.
+
+shepardskin_cat_sheet.gif
+  "Cat sprites" by Shepardskin, CC0
+  https://opengameart.org/content/cat-sprites  (cat sprite.zip: catspritesoriginal.gif)
+
+shepardskin_dog_sheet.gif
+  "Dog Sprites" by Shepardskin, CC0
+  https://opengameart.org/content/dog-sprites  (dog.zip: dog_sprite_sheetx1.gif)
+
+scratchio_*.png
+  "Animated Wild Animals" by ScratchIO, CC0
+  https://opengameart.org/content/animated-wild-animals  (All.zip)
+
+Downloaded 2 December 2026. Only the files used are kept here, unchanged;
+tools/export_pets.php cuts them into the app's frame strips.

@@ -4,12 +4,24 @@ import 'package:flutter/material.dart';
 /// gives it.
 const homerAttribution = 'HomER v2 by Toloka, CC BY 4.0';
 
+/// Every artist named in the credits of the LPC character pieces the app
+/// uses (tools/art/lpc/sheet_definitions), as the generator lists them.
+const _lpcCharacterArtists = 'Ahmad3366, Benjamin K. Smith (BenCreating), '
+    'bluecarrot16, dalonedrau, Durrani, Eliza Wyatt (ElizaWy), Evert, '
+    'JaidynReiman, Joe White, Johannes Sjölund (wulax), kheftel, Lanea '
+    'Zimmerman (Sharm), Mandi Paugh, Manuel Riecke (MrBeast), Matthew Krohn '
+    '(Makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio '
+    '(Vitruvian Studio), Nila122, Nyom, Page, Pierre Vigier (pvigier), Sander '
+    'Frenken (castelonia), Stephen Challener (Redshrike), thecilekli, '
+    'TheraHedwig, Tracy and William.Thompsonj';
+
 /// Who drew the artwork in ChoreQuest (L2).
 ///
-/// Kenney's packs are CC0 and ask for nothing; they are named because it
-/// costs nothing to say so. The badge drawings come from game-icons.net under
-/// CC BY 3.0, which does require the author's name beside each one, so every
-/// badge is listed with the artist who drew it.
+/// The LPC character and furniture are OGA-BY or CC BY 3.0, which ask for
+/// every artist by name. Kenney's packs are CC0 and ask for nothing; they
+/// are named because it costs nothing to say so. The badge drawings come from
+/// game-icons.net under CC BY 3.0, which does require the author's name
+/// beside each one, so every badge is listed with the artist who drew it.
 ///
 /// Below the artwork, the videos the movement check learned from (DS-6).
 class CreditsScreen extends StatelessWidget {
@@ -32,20 +44,54 @@ class CreditsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           _Source(
+            title: 'Liberated Pixel Cup (LPC) character art',
+            licence: 'OGA-BY 3.0 or CC BY 3.0 — the artists below must be named '
+                '(a few pieces are CC0)',
+            url: 'github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator',
+            note: 'The character a child dresses up and walks around their room: '
+                'its body, faces, hair, clothes, shoes and hats, through the '
+                'Universal LPC Spritesheet Character Generator.',
+            items: const [_lpcCharacterArtists],
+          ),
+          const SizedBox(height: 20),
+          _Source(
+            title: 'LPC Revised furniture',
+            licence: 'OGA-BY 3.0 or CC BY 3.0 — the artists below must be named',
+            url: 'github.com/ElizaWy/LPC',
+            note: 'Everything in a child’s room: the lamps, seats, furniture, '
+                'curtains, rugs, pictures and plants.',
+            items: const [
+              'Eliza Wyatt (DeathsDarling): the fridge, oven, TV, mirror, '
+                  'mirror desk, bench, office chair, sofas, rugs, paintings, '
+                  'posters and potted plants, and the recolours of all the rest',
+              'Lanea Zimmerman (Sharm): the bookshelf, grandfather clock, '
+                  'holiday tree, floor lamps, planters, armchairs, loveseats, '
+                  'footstools and curtains',
+              'BlueCarrot16: the armchairs, loveseats, footstools and curtains',
+            ],
+          ),
+          const SizedBox(height: 20),
+          _Source(
             title: 'Kenney',
             licence: 'CC0 1.0 (public domain)',
             url: 'kenney.nl',
-            note: 'The character a child dresses up: its bodies, hair, clothes '
-                'and hats. Also the pets, the rugs, wall pictures and plants '
-                'in a child’s room, the pictures on the story chapters, and '
-                'the alarm sounds.',
+            note: 'The older pets, the pictures on the story chapters, and the '
+                'alarm sounds.',
             items: const [
-              'Roguelike Characters',
-              'Roguelike / RPG pack',
-              'Roguelike Indoor pack',
               'Animal Pack Redux',
               'Emotes pack',
               '85 Short music jingles',
+            ],
+          ),
+          const SizedBox(height: 20),
+          _Source(
+            title: 'OpenGameArt.org',
+            licence: 'CC0 1.0 (public domain)',
+            url: 'opengameart.org',
+            note: 'The pets that walk around a child’s room.',
+            items: const [
+              'Shepardskin: Cat sprites, Dog Sprites',
+              'ScratchIO: Animated Wild Animals (rabbit, fox, boar, wolf, bear, deer)',
             ],
           ),
           const SizedBox(height: 20),

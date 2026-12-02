@@ -299,8 +299,10 @@ class AppLockService : Service() {
     }
 
     /**
-     * Android's own screens that can come up over an app without the person
-     * leaving it: a permission prompt, the app chooser, System UI.
+     * Android's own dialogs that can come up over an app without the person
+     * leaving it: a permission prompt, the app chooser. System UI is not one:
+     * on many phones the recent-apps screen belongs to it, and closing an app
+     * from there is leaving it.
      */
     private fun passesThrough(pkg: String): Boolean = pkg in PASS_THROUGH
 
@@ -500,7 +502,6 @@ class AppLockService : Service() {
 
         private val PASS_THROUGH = setOf(
             "android",
-            "com.android.systemui",
             "com.android.permissioncontroller",
             "com.google.android.permissioncontroller",
         )

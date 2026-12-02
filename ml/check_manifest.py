@@ -36,6 +36,11 @@ HOMER_CATEGORIES = {
     "Cleaning", "Dining Table Tasks", "Laundry & Garment Care",
     "Indoor Plant Activities", "Home Organization", "Food Preparation",
 }
+# The same six as HomER's data names them: none of them can give "other" clips.
+HOMER_CHORE_CODES = {
+    "cleaning", "dining_table_tasks", "laundry_garment_care",
+    "indoor_plants_activities", "home_organization", "food_preparation",
+}
 
 
 def epic_classes(kind):
@@ -136,6 +141,31 @@ def check(manifest):
                 for label in source.get(field, []):
                     if label not in classes_known:
                         say(f"{dataset} has no {field[:-1]} class {label!r}")
+
+    # Where "other" comes from (02_extract_clips.py): EPIC rows by verb and
+    # noun, and whole HomER videos from categories that hold no chore.
+    for number, source in enumerate(manifest.get("other_sources", []), start=1):
+        say = lambda message, n=number: problems.append(f"other_sources[{n}]: {message}")
+        dataset = source.get("dataset")
+        if dataset not in datasets:
+            say(f"source dataset {dataset!r} is not in the dataset list")
+        if dataset == "homer_v2":
+            codes = source.get("category_codes")
+            if not (isinstance(codes, list) and codes and all(isinstance(c, str) and c for c in codes)):
+                say("a HomER source of 'other' needs category_codes")
+            elif set(codes) & HOMER_CHORE_CODES:
+                say(f"{', '.join(sorted(set(codes) & HOMER_CHORE_CODES))} holds chores, so cannot give 'other' clips")
+            for field in ("videos", "clips_per_video", "clip_seconds"):
+                if not (isinstance(source.get(field), (int, float)) and source[field] > 0):
+                    say(f"{field} must be a number above 0")
+            continue
+        if not (source.get("verbs") or source.get("nouns")):
+            say("an EPIC source of 'other' needs verbs or nouns")
+        for field in ("verbs", "nouns"):
+            classes_known = known.get((dataset, field))
+            for label in source.get(field, []) if classes_known is not None else []:
+                if label not in classes_known:
+                    say(f"{dataset} has no {field[:-1]} class {label!r}")
 
     if sorted(classes) != list(range(len(classes))):
         problems.append(f"model_class numbers must run 0 to {len(classes) - 1} with none repeated, got {sorted(classes)}")

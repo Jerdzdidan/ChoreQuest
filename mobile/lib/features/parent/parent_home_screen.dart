@@ -60,8 +60,8 @@ class ParentHomeScreen extends ConsumerWidget {
             ),
           ),
           Padding(
-            // Room at the bottom so the button never covers the last child.
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            // Room at the bottom so the two buttons never cover the last child.
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 160),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

@@ -41,7 +41,8 @@ import java.util.concurrent.Executors
  *   needs is taken away (rule 10, AL-4).
  *
  * Its notification is the countdown while a child spends minutes, and says
- * "App Lock is on" otherwise. Started again by Android if it is stopped
+ * "App Lock is on" otherwise. The same countdown floats over the app in
+ * larger numbers, as a [CountdownBubble]. Started again by Android if it is stopped
  * (START_STICKY), and after a restart by [AppLockBootReceiver].
  */
 class AppLockService : Service() {
@@ -62,7 +63,10 @@ class AppLockService : Service() {
     private var lastReported: String? = null
     private var shownProblem: String? = null
     private var shownCountdown = -1L
+    private var shownBubble = 0L
     private var refusedShown = false
+
+    private lateinit var bubble: CountdownBubble
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -87,6 +91,7 @@ class AppLockService : Service() {
         super.onCreate()
         config = AppLockConfig.of(this)
         foreground = ForegroundApp(this)
+        bubble = CountdownBubble(this)
         createChannels()
     }
 
@@ -133,6 +138,7 @@ class AppLockService : Service() {
             }
             thread.quitSafely()
         }
+        bubble.close()
         network.shutdown()
         super.onDestroy()
     }
@@ -315,14 +321,34 @@ class AppLockService : Service() {
         }
     }
 
+    /**
+     * The notification counts down from the moment the lock screen hands the
+     * app over; the floating countdown, to the same end, once the app is in
+     * front. Both go when the session ends, whether the time ran out or the
+     * child left.
+     */
     private fun updateCountdown() {
-        val countdown: Pair<String, Long>? = synchronized(AppLockState) {
-            AppLockState.child?.let { it.pkg to it.paidUntil + it.balanceAfter * MINUTE_MS }
+        var pkg: String? = null
+        var end = 0L
+        var inApp = false
+        synchronized(AppLockState) {
+            AppLockState.child?.let {
+                pkg = it.pkg
+                end = it.paidUntil + it.balanceAfter * MINUTE_MS
+                inApp = it.seen
+            }
         }
-        val end = countdown?.second ?: 0L
-        if (end == shownCountdown) return
-        shownCountdown = end
-        notifications?.notify(WATCH_ID, watching(countdown?.let { label(this, it.first) to it.second }))
+        val bubbleEnd = if (inApp) end else 0L
+        if (end == shownCountdown && bubbleEnd == shownBubble) return
+        val label = pkg?.let { label(this, it) }
+        if (end != shownCountdown) {
+            shownCountdown = end
+            notifications?.notify(WATCH_ID, watching(label?.let { it to end }))
+        }
+        if (bubbleEnd != shownBubble) {
+            shownBubble = bubbleEnd
+            if (label != null && bubbleEnd != 0L) bubble.show(label, bubbleEnd) else bubble.hide()
+        }
     }
 
     private fun checkHealth(now: Long) {

@@ -9,6 +9,7 @@ import '../../core/session/session.dart';
 import '../../core/session/session_controller.dart';
 import '../../shared/avatars.dart';
 import 'activity_screen.dart';
+import 'app_lock_screen.dart';
 import 'child_form_screen.dart';
 import 'notifications_screen.dart';
 import 'parent_home_screen.dart';
@@ -148,14 +149,32 @@ class _ParentShellState extends ConsumerState<ParentShell>
         title: Text(title, overflow: TextOverflow.ellipsis),
         actions: const [NotificationBell()],
       ),
+      // The Board's two shortcuts, stacked. Lock apps is also on Profile.
       floatingActionButton: _tab == _board
-          ? FloatingActionButton.extended(
-              heroTag: 'add-child',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ChildFormScreen()),
-              ),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Add child'),
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                FloatingActionButton.extended(
+                  heroTag: 'add-child',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ChildFormScreen()),
+                  ),
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('Add child'),
+                ),
+                const SizedBox(height: 12),
+                FloatingActionButton.extended(
+                  heroTag: 'lock-apps',
+                  backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+                  foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AppLockScreen()),
+                  ),
+                  icon: const Icon(Icons.lock_outline),
+                  label: const Text('Lock apps'),
+                ),
+              ],
             )
           : null,
       // One stack, so each tab keeps its scroll position while another is

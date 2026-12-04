@@ -23,6 +23,13 @@ class AppUnlock extends Model
     /** A child's earned minutes opened an Earned time app. */
     public const CHILD_MINUTES = 'child_minutes';
 
+    /**
+     * A child opened an Earned time app with their offline reserve, while
+     * the phone could not reach the server. Recorded when the phone is back
+     * online, at the time it happened.
+     */
+    public const CHILD_RESERVE = 'child_reserve';
+
     /** A grown-up opened it with their PIN. */
     public const PARENT_PIN = 'parent_pin';
 

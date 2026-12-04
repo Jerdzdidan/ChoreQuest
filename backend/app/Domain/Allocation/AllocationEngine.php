@@ -27,6 +27,13 @@ namespace App\Domain\Allocation;
  *                                   already been told they earned is exactly
  *                                   the inconsistency the study exists to fix.
  *  7. Zero-point chore              releases nothing, which is legal
+ *  8. Quest put off, with the
+ *     late-point rule on            every full `deductEveryHours` hours of
+ *                                   `delayedMinutes` takes `deductPoints`
+ *                                   off the points before they convert,
+ *                                   never below zero, and the points taken
+ *                                   off are RECORDED. Off when either
+ *                                   setting is zero, as for a family reward.
  */
 final class AllocationEngine
 {
@@ -37,8 +44,13 @@ final class AllocationEngine
         int $weeklyCapMinutes,
         int $alreadyEarnedToday,
         int $alreadyEarnedThisWeek,
+        int $delayedMinutes = 0,
+        int $deductEveryHours = 0,
+        int $deductPoints = 0,
     ): Allocation {
-        $gross = max(0, $points) * max(0, $minutesPerPoint);
+        $deducted = self::pointsOff($points, $delayedMinutes, $deductEveryHours, $deductPoints);
+        $kept = $points - $deducted;
+        $gross = max(0, $kept) * max(0, $minutesPerPoint);
 
         // Clamped at zero: a cap lowered below what has already gone out
         // leaves nothing further to give, but never a debt.
@@ -56,13 +68,28 @@ final class AllocationEngine
         }
 
         return new Allocation(
-            points: $points,
+            points: $kept,
             grossMinutes: $gross,
             releasedMinutes: $released,
             forfeitedMinutes: $forfeited,
             dailyRemainingBefore: $dailyRemaining,
             weeklyRemainingBefore: $weeklyRemaining,
             cappedBy: $cappedBy,
+            pointsDeducted: $deducted,
         );
+    }
+
+    /**
+     * Case 8 on its own: the points the late-point rule takes off a quest
+     * worth [points] that was put off for [delayedMinutes]. Also what the
+     * parent's review shows before approving.
+     */
+    public static function pointsOff(int $points, int $delayedMinutes, int $everyHours, int $pointsEach): int
+    {
+        if ($everyHours <= 0 || $pointsEach <= 0 || $delayedMinutes <= 0) {
+            return 0;
+        }
+
+        return min(max(0, $points), intdiv($delayedMinutes, $everyHours * 60) * $pointsEach);
     }
 }

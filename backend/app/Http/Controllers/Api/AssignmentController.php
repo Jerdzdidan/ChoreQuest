@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Chores\AlarmClash;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
+use App\Models\Child;
 use App\Models\ChoreTemplate;
+use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -65,6 +69,9 @@ class AssignmentController extends Controller
             ]);
         }
 
+        $schedule = $this->schedule($data);
+        $this->refuseClash($request->user(), $child, $schedule + ['is_active' => true], null);
+
         $assignment = $child->assignments()->create([
             'chore_template_id' => $template->id,
             // Points are copied from the template, then owned by the parent.
@@ -72,7 +79,7 @@ class AssignmentController extends Controller
             // Where in the home it happens, chosen by the parent. Without one,
             // the quest is grouped under "other" on the child's map.
             'location' => $data['location'] ?? 'other',
-            ...$this->schedule($data),
+            ...$schedule,
         ]);
 
         return response()->json(['assignment' => $this->payload($assignment->load('template'))], 201);
@@ -110,6 +117,20 @@ class AssignmentController extends Controller
                 'ringtone_key' => $assignment->ringtone_key,
                 'alarm_enabled' => $assignment->alarm_enabled,
             ]);
+        }
+
+        // Only a change to when it rings, or turning it back on, is checked,
+        // so a clash saved before the check existed does not block an edit
+        // to the points.
+        if ($schedule !== [] || ($rest['is_active'] ?? false)) {
+            $this->refuseClash($request->user(), $assignment->child, $rest + [
+                'due_time' => $assignment->due_time === null ? null : substr($assignment->due_time, 0, 5),
+                'recurrence' => $assignment->recurrence,
+                'scheduled_date' => $assignment->scheduled_date?->toDateString(),
+                'days_of_week' => $assignment->days_of_week,
+                'alarm_enabled' => $assignment->alarm_enabled,
+                'is_active' => $assignment->is_active,
+            ], $assignment->id);
         }
 
         $assignment->update($rest);
@@ -158,9 +179,12 @@ class AssignmentController extends Controller
             // ISO weekdays, 1 Monday to 7 Sunday. At least one when given.
             'days_of_week' => ['nullable', 'array', 'min:1', 'max:7'],
             'days_of_week.*' => ['integer', 'between:1,7', 'distinct'],
-            // A key from the app's ringtone registry; its shape is all the
-            // server can check.
-            'ringtone_key' => ['sometimes', 'string', 'regex:/^[a-z0-9_]{1,30}$/'],
+            // default (the ringing phone's own alarm sound), sound:<title>
+            // (one of the phone's alarm sounds), music:<file name> (music
+            // added on a phone), or a key from before, which rings the
+            // default. Its shape is all the server can check: the sound
+            // itself is on the phone.
+            'ringtone_key' => ['sometimes', 'string', 'max:120', 'regex:/^(default|(sound|music):[^\x00-\x1F]{1,110}|[a-z0-9_]{1,30})$/u'],
             // The phone's back camera only (CAM-1). An older phone that still
             // sends phone and no camera is fine.
             'camera_source' => ['sometimes', 'string', Rule::in(Assignment::CAMERA_SOURCES)],
@@ -203,6 +227,56 @@ class AssignmentController extends Controller
             'camera_device_id' => null,
             'alarm_enabled' => $data['alarm_enabled'] ?? true,
         ];
+    }
+
+    /**
+     * Refuses a quest whose alarm would ring at the same hour and minute, on
+     * a day they share, as another quest's in the household, whichever child
+     * it is for: the family phone rings them all, one at a time
+     * (AlarmClash). Quests that are paused, have no alarm or no time are
+     * never in the way.
+     *
+     * @param  array<string, mixed>  $quest  the quest as it would be saved
+     */
+    private function refuseClash(User $parent, Child $child, array $quest, ?int $ignoreId): void
+    {
+        $time = $quest['due_time'] ?? null;
+        if ($time === null || ! ($quest['alarm_enabled'] ?? true) || ! ($quest['is_active'] ?? true)) {
+            return;
+        }
+        $time = substr($time, 0, 5);
+        $today = $child->localNow()->toDateString();
+
+        $others = Assignment::whereIn('child_id', $parent->children()->pluck('id'))
+            ->where('is_active', true)
+            ->where('alarm_enabled', true)
+            ->whereNotNull('due_time')
+            ->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))
+            ->with(['child', 'template'])
+            ->get();
+
+        foreach ($others as $other) {
+            if (substr($other->due_time, 0, 5) !== $time) {
+                continue;
+            }
+            $days = AlarmClash::sharedDays($quest, [
+                'recurrence' => $other->recurrence,
+                'scheduled_date' => $other->scheduled_date?->toDateString(),
+                'days_of_week' => $other->days_of_week,
+            ], $today);
+
+            if ($days !== null) {
+                throw ValidationException::withMessages([
+                    'due_time' => [sprintf(
+                        "%s's \"%s\" already rings at %s %s. Two alarms can't ring at the same time, so pick another time.",
+                        $other->child->name,
+                        $other->template->name,
+                        Carbon::createFromFormat('H:i', $time)->format('g:i A'),
+                        $days,
+                    )],
+                ]);
+            }
+        }
     }
 
     private function authoriseOwnership(Request $request, Assignment $assignment): void

@@ -22,6 +22,9 @@ class AllocationRule extends Model
         'weekly_cap_minutes' => 300,
         'confidence_high' => 0.850,
         'confidence_low' => 0.400,
+        'late_deduction_enabled' => false,
+        'late_deduction_every_hours' => 1,
+        'late_deduction_points' => 1,
     ];
 
     protected $fillable = [
@@ -31,6 +34,9 @@ class AllocationRule extends Model
         'weekly_cap_minutes',
         'confidence_high',
         'confidence_low',
+        'late_deduction_enabled',
+        'late_deduction_every_hours',
+        'late_deduction_points',
     ];
 
     protected function casts(): array
@@ -41,6 +47,9 @@ class AllocationRule extends Model
             'weekly_cap_minutes' => 'integer',
             'confidence_high' => 'float',
             'confidence_low' => 'float',
+            'late_deduction_enabled' => 'boolean',
+            'late_deduction_every_hours' => 'integer',
+            'late_deduction_points' => 'integer',
         ];
     }
 

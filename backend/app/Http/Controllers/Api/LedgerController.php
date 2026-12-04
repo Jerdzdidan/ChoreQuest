@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Domain\Allocation\LedgerService;
+use App\Domain\AppLock\OfflineReserves;
 use App\Http\Controllers\Controller;
 use App\Models\Child;
 use App\Models\LedgerEntry;
@@ -11,8 +12,10 @@ use Illuminate\Http\Request;
 
 class LedgerController extends Controller
 {
-    public function __construct(private readonly LedgerService $ledger)
-    {
+    public function __construct(
+        private readonly LedgerService $ledger,
+        private readonly OfflineReserves $reserves,
+    ) {
     }
 
     /**
@@ -31,6 +34,9 @@ class LedgerController extends Controller
 
         return response()->json([
             'balance_minutes' => $this->ledger->balance($child),
+            // Kept on phones for offline use: spent already, so not in the
+            // balance, but still the child's until a phone reports using it.
+            'reserved_minutes' => $this->reserves->heldFor($child),
             'earned_today' => $earnedToday,
             'earned_this_week' => $earnedThisWeek,
             'daily_cap_minutes' => $rule->daily_cap_minutes,

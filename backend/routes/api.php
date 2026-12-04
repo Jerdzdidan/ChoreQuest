@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AlarmController;
+use App\Http\Controllers\Api\AlarmTicketController;
 use App\Http\Controllers\Api\AllocationRuleController;
 use App\Http\Controllers\Api\AppLockPhoneController;
 use App\Http\Controllers\Api\AppRuleController;
@@ -19,8 +20,10 @@ use App\Http\Controllers\Api\MyScheduleController;
 use App\Http\Controllers\Api\MyAvatarController;
 use App\Http\Controllers\Api\MyCosmeticsController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\OfflineReserveController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\ProgressController;
+use App\Http\Controllers\Api\QuestDelayController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ScreenTimeController;
 use App\Http\Controllers\Api\SessionController;
@@ -66,7 +69,8 @@ Route::post('/app-lock/status', [AppLockPhoneController::class, 'status'])
 |--------------------------------------------------------------------------
 */
 
-Route::middleware('auth:sanctum')->group(function () {
+// A parent or a child, never a phone's alarm ticket (below).
+Route::middleware(['auth:sanctum', 'ability:parent,child'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
     // The phone's timezone, sent at sign-in; days are counted in it.
@@ -99,6 +103,10 @@ Route::middleware(['auth:sanctum', 'abilities:parent'])->group(function () {
     Route::delete('/me/pin', [AccountController::class, 'removePin']);
 
     Route::apiResource('children', ChildController::class);
+
+    // This phone's alarm tickets for every child of the household, so it
+    // rings their quests with no one signed in (AlarmTickets).
+    Route::post('/alarm-tickets', [AlarmTicketController::class, 'store'])->middleware('throttle:20,1');
 
     // The age-graded catalogue. ?child_id= filters it to that child's band.
     Route::get('/chores', [ChoreTemplateController::class, 'index']);
@@ -185,14 +193,8 @@ Route::middleware(['auth:sanctum', 'abilities:child'])->group(function () {
     // Put on one item the child owns: one per category at a time.
     Route::patch('/my/cosmetics', [MyCosmeticsController::class, 'update']);
 
-    // Everything the phone needs to arm its alarms offline (BE-7).
-    Route::get('/my/schedule', [MyScheduleController::class, 'show']);
-
     // Whether this phone is ready to ring (BE-9).
     Route::post('/my/device-status', [DeviceStatusController::class, 'store']);
-
-    // An alarm that timed out, or a camera that was missing (DV-7, DV-12).
-    Route::post('/my/alarm-events', [AlarmController::class, 'report']);
 
     // The grown-up stop: the parent's password on the child's phone (BE-10).
     // Rate-limited, as a password check must be.
@@ -200,4 +202,34 @@ Route::middleware(['auth:sanctum', 'abilities:child'])->group(function () {
 
     // One minute of an Earned time app, spent by the server (AL-2, rule 9).
     Route::post('/screen-time/minutes', [ScreenTimeController::class, 'store'])->middleware('throttle:screen-time');
+    // The minutes kept on this phone for offline use: what it used of the
+    // last ones, and the next ones set aside (rule 9).
+    Route::post('/screen-time/reserve', [OfflineReserveController::class, 'store'])->middleware('throttle:30,1');
+});
+
+/*
+|--------------------------------------------------------------------------
+| A child, or the phone's alarm ticket for that child
+|--------------------------------------------------------------------------
+|
+| A phone keeps ringing the quests of every child who signed in on it after
+| they are signed out, so it holds a ticket per child with the `schedule`
+| ability (issued at child sign-in). These routes are all it opens:
+| reading that child's schedule, the ring screen's Snooze and Stop, and
+| the report of an alarm that rang its longest.
+| Every other child route still demands `child`, and every parent route
+| `parent`.
+|
+*/
+
+Route::middleware(['auth:sanctum', 'ability:child,schedule'])->group(function () {
+    // Everything the phone needs to arm its alarms offline (BE-7).
+    Route::get('/my/schedule', [MyScheduleController::class, 'show']);
+
+    // A quest put off or taken up again, for the late-point rule.
+    Route::post('/my/quest-delays', [QuestDelayController::class, 'store'])->middleware('throttle:60,1');
+
+    // An alarm that timed out, or a camera that was missing (DV-7, DV-12).
+    // The ring screen reports a timeout with no one signed in.
+    Route::post('/my/alarm-events', [AlarmController::class, 'report']);
 });

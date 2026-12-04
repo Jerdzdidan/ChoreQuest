@@ -5,6 +5,7 @@ namespace App\Domain\Allocation;
 use App\Models\Child;
 use App\Models\FamilyQuest;
 use App\Models\LedgerEntry;
+use App\Models\QuestDelay;
 use App\Models\Submission;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -55,6 +56,8 @@ class LedgerService
 
             $rule = $child->rule();
             $forDate = $submission->for_date;
+            $late = $rule->late_deduction_enabled;
+            $delayed = $late ? $this->delayedMinutes($submission) : 0;
 
             $allocation = $this->engine->compute(
                 points: $submission->assignment->points,
@@ -63,7 +66,18 @@ class LedgerService
                 weeklyCapMinutes: $rule->weekly_cap_minutes,
                 alreadyEarnedToday: $this->earnedOn($child, $forDate),
                 alreadyEarnedThisWeek: $this->earnedInWeekOf($child, $forDate),
+                delayedMinutes: $delayed,
+                deductEveryHours: $late ? $rule->late_deduction_every_hours : 0,
+                deductPoints: $late ? $rule->late_deduction_points : 0,
             );
+
+            $notes = array_filter([
+                $allocation->pointsDeducted > 0
+                    ? sprintf('%d %s off for putting it off %s', $allocation->pointsDeducted,
+                        $allocation->pointsDeducted === 1 ? 'point' : 'points', self::duration($delayed))
+                    : null,
+                $allocation->cappedBy ? 'Trimmed by the '.$allocation->cappedBy.' limit' : null,
+            ]);
 
             try {
                 return LedgerEntry::create([
@@ -72,12 +86,11 @@ class LedgerService
                     'entry_type' => LedgerEntry::EARNED,
                     'minutes' => $allocation->releasedMinutes,
                     'points' => $allocation->points,
+                    'points_deducted' => $allocation->pointsDeducted ?: null,
                     'minutes_gross' => $allocation->grossMinutes,
                     'minutes_forfeited' => $allocation->forfeitedMinutes,
                     'for_date' => $forDate,
-                    'note' => $allocation->cappedBy
-                        ? 'Trimmed by the ' . $allocation->cappedBy . ' limit'
-                        : null,
+                    'note' => $notes === [] ? null : implode('; ', $notes),
                 ]);
             } catch (QueryException) {
                 // Lost a race to the unique index. The other writer's entry is
@@ -259,6 +272,108 @@ class LedgerService
             ->whereIn('entry_type', LedgerEntry::EARNING_KINDS)
             ->whereBetween('for_date', [$start->toDateString(), $end->toDateString()])
             ->sum('minutes');
+    }
+
+    /**
+     * How long, in whole minutes, a submission's quest was put off before
+     * its session began: the input to the late-point rule.
+     *
+     * The clock starts at the first Snooze or Stop for now on the ring screen
+     * since the quest's previous submission. It stops while a session is
+     * under way (started), and starts again when the child leaves a session
+     * unfinished (left); a left with nothing put off before it starts
+     * nothing. It ends when this submission's session began, or when the
+     * submission arrived if the phone's start is later than that. Each time
+     * is the server's, from when the record arrived, so a Snooze the phone
+     * could not send is not counted.
+     */
+    public function delayedMinutes(Submission $submission): int
+    {
+        $arrived = $submission->created_at;
+        $began = $submission->session_started_at;
+        $end = $began !== null && $began->lte($arrived) ? $began : $arrived;
+
+        $previous = Submission::where('assignment_id', $submission->assignment_id)
+            ->where('child_id', $submission->child_id)
+            ->where('id', '<', $submission->id)
+            ->max('created_at');
+
+        $delays = QuestDelay::where('child_id', $submission->child_id)
+            ->where('assignment_id', $submission->assignment_id)
+            ->when($previous, fn ($query) => $query->where('created_at', '>', $previous))
+            ->where('created_at', '<=', $end)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(['kind', 'created_at']);
+
+        $seconds = 0;
+        $since = null;
+        $putOff = false;
+
+        foreach ($delays as $delay) {
+            $at = $delay->created_at->getTimestamp();
+
+            if (in_array($delay->kind, [QuestDelay::SNOOZED, QuestDelay::STOPPED], true)) {
+                $putOff = true;
+                $since ??= $at;
+            } elseif ($delay->kind === QuestDelay::LEFT) {
+                if ($putOff) {
+                    $since ??= $at;
+                }
+            } elseif ($delay->kind === QuestDelay::STARTED && $since !== null) {
+                $seconds += max(0, $at - $since);
+                $since = null;
+            }
+        }
+
+        if ($since !== null) {
+            $seconds += max(0, $end->getTimestamp() - $since);
+        }
+
+        return intdiv($seconds, 60);
+    }
+
+    /**
+     * What the late-point rule would take off a submission waiting for the
+     * parent, for their review: null when the rule is off for the child or
+     * the quest was not put off.
+     *
+     * @return array{delayed_minutes: int, points_off: int}|null
+     */
+    public function lateDeduction(Submission $submission): ?array
+    {
+        $rule = $submission->child->rule();
+        if (! $rule->late_deduction_enabled) {
+            return null;
+        }
+
+        $delayed = $this->delayedMinutes($submission);
+        if ($delayed === 0) {
+            return null;
+        }
+
+        return [
+            'delayed_minutes' => $delayed,
+            'points_off' => AllocationEngine::pointsOff(
+                $submission->assignment->points,
+                $delayed,
+                $rule->late_deduction_every_hours,
+                $rule->late_deduction_points,
+            ),
+        ];
+    }
+
+    /** "2 h 10 min", "45 min". */
+    private static function duration(int $minutes): string
+    {
+        $hours = intdiv($minutes, 60);
+        $rest = $minutes % 60;
+
+        return match (true) {
+            $hours === 0 => $rest.' min',
+            $rest === 0 => $hours.' h',
+            default => $hours.' h '.$rest.' min',
+        };
     }
 
     private function entryFor(Submission $submission, string $type): ?LedgerEntry

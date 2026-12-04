@@ -9,6 +9,11 @@ namespace App\Domain\Allocation;
  */
 final readonly class Allocation
 {
+    /**
+     * @param  int  $points  the points that converted, after any the
+     *                       late-point rule took off
+     * @param  int  $pointsDeducted  the points it took off
+     */
     public function __construct(
         public int $points,
         public int $grossMinutes,
@@ -17,6 +22,7 @@ final readonly class Allocation
         public int $dailyRemainingBefore,
         public int $weeklyRemainingBefore,
         public ?string $cappedBy,
+        public int $pointsDeducted = 0,
     ) {
     }
 
@@ -29,6 +35,7 @@ final readonly class Allocation
     {
         return [
             'points' => $this->points,
+            'points_deducted' => $this->pointsDeducted,
             'gross_minutes' => $this->grossMinutes,
             'released_minutes' => $this->releasedMinutes,
             'forfeited_minutes' => $this->forfeitedMinutes,

@@ -30,7 +30,8 @@ class Assignment extends Model
     /** What a quest can be scheduled with: the phone only, since CAM-1. */
     public const CAMERA_SOURCES = [self::CAMERA_PHONE];
 
-    public const DEFAULT_RINGTONE = 'classic';
+    /** The ringing phone's own alarm sound (see the ringtone_key migration). */
+    public const DEFAULT_RINGTONE = 'default';
 
     protected $fillable = [
         'child_id', 'chore_template_id', 'points',

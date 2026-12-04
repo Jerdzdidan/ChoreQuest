@@ -11,7 +11,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The parent's screen-time rules for one child: the exchange rate, the two
- * caps, and the two confidence thresholds.
+ * caps, the late-point rule, and the two confidence thresholds. The phone
+ * no longer shows the thresholds (rule 4 keeps the model's own in the model
+ * config); they are still accepted from older builds.
  */
 class AllocationRuleController extends Controller
 {
@@ -32,6 +34,11 @@ class AllocationRuleController extends Controller
             'weekly_cap_minutes' => ['sometimes', 'integer', 'min:0', 'max:10080'],
             'confidence_high' => ['sometimes', 'numeric', 'between:0,1'],
             'confidence_low' => ['sometimes', 'numeric', 'between:0,1'],
+            // Points off for doing it later: every so many hours a quest was
+            // put off takes so many points off it (LedgerService).
+            'late_deduction_enabled' => ['sometimes', 'boolean'],
+            'late_deduction_every_hours' => ['sometimes', 'integer', 'between:1,12'],
+            'late_deduction_points' => ['sometimes', 'integer', 'between:1,10'],
         ]);
 
         $rule = $child->rule();
@@ -80,6 +87,9 @@ class AllocationRuleController extends Controller
             'weekly_cap_minutes' => $rule->weekly_cap_minutes,
             'confidence_high' => $rule->confidence_high,
             'confidence_low' => $rule->confidence_low,
+            'late_deduction_enabled' => $rule->late_deduction_enabled,
+            'late_deduction_every_hours' => $rule->late_deduction_every_hours,
+            'late_deduction_points' => $rule->late_deduction_points,
         ];
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\AppLock\AppLockInput;
+use App\Domain\Auth\AlarmTickets;
 use App\Http\Controllers\Controller;
 use App\Models\Child;
 use App\Models\User;
@@ -58,6 +60,9 @@ class ChildAuthController extends Controller
             'household_code' => ['required', 'string', 'size:6'],
             'child_id' => ['required', 'integer'],
             'pin' => ['required', 'digits:4'],
+            // The phone's App Lock key, so its alarm ticket can be replaced
+            // rather than piling up. Older builds send none and get none.
+            'device_key' => ['nullable', 'string', 'regex:'.AppLockInput::DEVICE_KEY_PATTERN],
         ]);
 
         $parent = User::where('household_code', strtoupper($data['household_code']))->first();
@@ -89,6 +94,8 @@ class ChildAuthController extends Controller
 
         return response()->json([
             'token' => $child->createToken('child-device', ['child'])->plainTextToken,
+            // The phone's alarm ticket for this child (AlarmTickets).
+            'alarm_ticket' => isset($data['device_key']) ? AlarmTickets::issue($child, $data['device_key']) : null,
             'child' => [
                 'id' => $child->id,
                 'name' => $child->name,

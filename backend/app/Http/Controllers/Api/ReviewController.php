@@ -52,6 +52,9 @@ class ReviewController extends Controller
             'submissions' => $submissions->map(function (Submission $s) {
                 return SubmissionController::payloadFor($s) + [
                     'child_name' => $s->child->name,
+                    // What the late-point rule would take off if approved
+                    // now; once decided, the ledger row says what it did.
+                    'late' => $s->status === Decision::PENDING ? $this->ledger->lateDeduction($s) : null,
                 ];
             })->all(),
         ]);

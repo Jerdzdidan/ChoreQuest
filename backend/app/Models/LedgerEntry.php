@@ -27,6 +27,19 @@ class LedgerEntry extends Model
      */
     public const FAMILY_REWARD = 'family_reward';
 
+    /**
+     * Minutes spent ahead of time for one phone, so a locked app can open
+     * there while it is offline (OfflineReserves). Negative.
+     */
+    public const OFFLINE_RESERVE = 'offline_reserve';
+
+    /**
+     * A settled offline reserve given back whole, beside a 'consumed' row
+     * for what the phone used of it. Positive; not an earning, so it never
+     * counts against a cap.
+     */
+    public const RESERVE_RETURN = 'reserve_return';
+
     /** The kinds that count against a cap. */
     public const EARNING_KINDS = [self::EARNED, self::FAMILY_REWARD];
 
@@ -34,7 +47,7 @@ class LedgerEntry extends Model
 
     protected $fillable = [
         'child_id', 'submission_id', 'family_quest_id', 'entry_type', 'minutes',
-        'points', 'minutes_gross', 'minutes_forfeited', 'for_date', 'note',
+        'points', 'points_deducted', 'minutes_gross', 'minutes_forfeited', 'for_date', 'note',
     ];
 
     protected function casts(): array

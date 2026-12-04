@@ -110,6 +110,8 @@ class Submission {
     this.activeSeconds,
     this.sessionStartedAt,
     this.sessionDoneAt,
+    this.lateMinutes,
+    this.latePointsOff,
   });
 
   factory Submission.fromJson(Map<String, dynamic> json) {
@@ -118,6 +120,7 @@ class Submission {
     final evidence = json['evidence'];
     final started = json['session_started_at'] as String?;
     final done = json['session_done_at'] as String?;
+    final late = json['late'] as Map<String, dynamic>?;
     return Submission(
       id: json['id'] as int,
       childId: json['child_id'] as int,
@@ -145,6 +148,8 @@ class Submission {
       activeSeconds: json['active_seconds'] as int?,
       sessionStartedAt: started == null ? null : DateTime.parse(started),
       sessionDoneAt: done == null ? null : DateTime.parse(done),
+      lateMinutes: late?['delayed_minutes'] as int?,
+      latePointsOff: late?['points_off'] as int?,
     );
   }
 
@@ -177,6 +182,12 @@ class Submission {
   final int? activeSeconds;
   final DateTime? sessionStartedAt;
   final DateTime? sessionDoneAt;
+
+  /// In the parent's review of a quest waiting for them, when the late-point
+  /// rule is on: how long the quest was put off, and the points approving it
+  /// now would take off. Null otherwise.
+  final int? lateMinutes;
+  final int? latePointsOff;
 
   /// A live quest session rather than one photo.
   bool get isSession => mode != SessionMode.legacyPhoto;

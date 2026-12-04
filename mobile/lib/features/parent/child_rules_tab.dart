@@ -9,7 +9,6 @@ import '../../core/models/child_profile.dart';
 import '../../shared/async_view.dart';
 import '../../shared/format.dart';
 import '../../shared/inline_error.dart';
-import '../../shared/theme.dart';
 import 'parent_providers.dart';
 
 /// A child's screen-time rules, edited as a draft and saved together.
@@ -124,34 +123,37 @@ class _ChildRulesTabState extends ConsumerState<ChildRulesTab>
               ? null
               : (v) => _edit(draft.copyWith(weeklyCapMinutes: v)),
         ),
-        const SizedBox(height: 24),
-        Text('Automatic photo checking', style: text.titleMedium),
-        const SizedBox(height: 4),
-        Text(
-          'Only "Make the bed", "Clear the table" and "Sweep the floor" are '
-          'checked automatically. Every other chore always comes to you.',
-          style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 8),
-        RangeSlider(
-          values: RangeValues(draft.confidenceLow, draft.confidenceHigh),
-          min: 0,
-          max: 1,
-          divisions: 20,
-          labels: RangeLabels(
-            formatPercent(draft.confidenceLow),
-            formatPercent(draft.confidenceHigh),
+        const SizedBox(height: 16),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Points off for doing it later', style: text.titleMedium),
+          subtitle: Text(
+            "When ${widget.child.name} taps Snooze or Stop for now on a quest's "
+            'alarm, points come off the longer the quest waits. Starting it '
+            'stops the clock; leaving it unfinished starts it again.',
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          onChanged: _busy
-              ? null
-              : (values) => _edit(
-                    draft.copyWith(
-                      confidenceLow: _hundredths(values.start),
-                      confidenceHigh: _hundredths(values.end),
-                    ),
-                  ),
+          value: draft.lateDeductionEnabled,
+          onChanged: _busy ? null : (on) => _edit(draft.copyWith(lateDeductionEnabled: on)),
         ),
-        _ThresholdLegend(low: draft.confidenceLow, high: draft.confidenceHigh),
+        if (draft.lateDeductionEnabled) ...[
+          _HoursSlider(
+            value: draft.lateDeductionEveryHours,
+            onChanged: _busy ? null : (v) => _edit(draft.copyWith(lateDeductionEveryHours: v)),
+          ),
+          _StepperRow(
+            label: 'Points off each time',
+            value: draft.lateDeductionPoints,
+            min: 1,
+            max: AllocationRule.maxPointsOff,
+            display: _points(draft.lateDeductionPoints),
+            onChanged: _busy ? null : (v) => _edit(draft.copyWith(lateDeductionPoints: v)),
+          ),
+          Text(
+            _lateExample(draft),
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
         if (problem != null) ...[
           const SizedBox(height: 12),
           InlineError(problem),
@@ -193,7 +195,51 @@ class _ChildRulesTabState extends ConsumerState<ChildRulesTab>
     );
   }
 
-  static double _hundredths(double value) => (value * 100).round() / 100;
+  static String _points(int n) => n == 1 ? '1 point' : '$n points';
+
+  static String _hours(int n) => n == 1 ? '1 hour' : '$n hours';
+
+  /// What the rule does to a 5-point quest put off for twice the wait.
+  static String _lateExample(AllocationRule rule) {
+    final waited = rule.lateDeductionEveryHours * 2;
+    final kept = math.max(0, 5 - 2 * rule.lateDeductionPoints);
+    return 'A 5-point quest put off for ${_hours(waited)} earns ${_points(kept)}. '
+        'It never goes below nothing.';
+  }
+}
+
+/// How long a quest waits before each lot of points comes off.
+class _HoursSlider extends StatelessWidget {
+  const _HoursSlider({required this.value, required this.onChanged});
+
+  final int value;
+  final ValueChanged<int>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final change = onChanged;
+    final label = value == 1 ? 'Every hour' : 'Every $value hours';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: Text('Points come off')),
+            Text(label, style: Theme.of(context).textTheme.titleMedium),
+          ],
+        ),
+        Slider(
+          value: value.toDouble(),
+          min: 1,
+          max: AllocationRule.maxEveryHours.toDouble(),
+          divisions: AllocationRule.maxEveryHours - 1,
+          label: label,
+          onChanged: change == null ? null : (raw) => change(raw.round()),
+        ),
+      ],
+    );
+  }
 }
 
 class _StepperRow extends StatelessWidget {
@@ -285,68 +331,6 @@ class _MinutesSlider extends StatelessWidget {
               : (raw) => change((raw / step).round() * step),
         ),
       ],
-    );
-  }
-}
-
-class _ThresholdLegend extends StatelessWidget {
-  const _ThresholdLegend({required this.low, required this.high});
-
-  final double low;
-  final double high;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = QuestColors.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _LegendRow(
-          colour: colors.approved.ink,
-          text: 'At least ${formatPercent(high)} sure it is done: approved '
-              'automatically, and the screen time is added.',
-        ),
-        _LegendRow(
-          colour: colors.review.ink,
-          text: 'Between ${formatPercent(low)} and ${formatPercent(high)}: '
-              'sent to you to decide.',
-        ),
-        _LegendRow(
-          colour: Theme.of(context).colorScheme.error,
-          text: '${formatPercent(low)} or less: your child is asked for another '
-              'photo. You can still approve it yourself.',
-        ),
-      ],
-    );
-  }
-}
-
-class _LegendRow extends StatelessWidget {
-  const _LegendRow({required this.colour, required this.text});
-
-  final Color colour;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 5),
-            child: Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(color: colour, shape: BoxShape.circle),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: Theme.of(context).textTheme.bodySmall)),
-        ],
-      ),
     );
   }
 }

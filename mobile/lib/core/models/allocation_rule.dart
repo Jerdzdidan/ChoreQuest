@@ -1,13 +1,18 @@
-/// A child's screen-time rules: the exchange rate, both limits, and the two
-/// confidence thresholds that decide what the photo checker may settle alone.
+/// A child's screen-time rules: the exchange rate, both limits, and the
+/// late-point rule.
+///
+/// The server keeps the old per-child confidence thresholds too, but the
+/// phone no longer shows or sends them: the movement model's own thresholds
+/// live in the server's model config (rule 4).
 class AllocationRule {
   const AllocationRule({
     required this.childId,
     required this.minutesPerPoint,
     required this.dailyCapMinutes,
     required this.weeklyCapMinutes,
-    required this.confidenceHigh,
-    required this.confidenceLow,
+    this.lateDeductionEnabled = false,
+    this.lateDeductionEveryHours = 1,
+    this.lateDeductionPoints = 1,
   });
 
   factory AllocationRule.fromJson(Map<String, dynamic> json) => AllocationRule(
@@ -15,52 +20,59 @@ class AllocationRule {
         minutesPerPoint: json['minutes_per_point'] as int,
         dailyCapMinutes: json['daily_cap_minutes'] as int,
         weeklyCapMinutes: json['weekly_cap_minutes'] as int,
-        confidenceHigh: (json['confidence_high'] as num).toDouble(),
-        confidenceLow: (json['confidence_low'] as num).toDouble(),
+        lateDeductionEnabled: json['late_deduction_enabled'] as bool? ?? false,
+        lateDeductionEveryHours: json['late_deduction_every_hours'] as int? ?? 1,
+        lateDeductionPoints: json['late_deduction_points'] as int? ?? 1,
       );
+
+  /// The longest wait and the most points the form offers, as the server
+  /// accepts.
+  static const maxEveryHours = 12;
+  static const maxPointsOff = 10;
 
   final int childId;
   final int minutesPerPoint;
   final int dailyCapMinutes;
   final int weeklyCapMinutes;
 
-  /// At or above this, a photo the checker believes is done is approved alone.
-  final double confidenceHigh;
-
-  /// At or below this, the photo is sent back to the child to try again.
-  final double confidenceLow;
+  /// Points off for doing it later: every [lateDeductionEveryHours] a quest
+  /// was put off (Snooze or Stop for now on its alarm) takes
+  /// [lateDeductionPoints] off it, never below nothing. The server works it
+  /// out when the quest is approved.
+  final bool lateDeductionEnabled;
+  final int lateDeductionEveryHours;
+  final int lateDeductionPoints;
 
   Map<String, dynamic> toJson() => {
         'minutes_per_point': minutesPerPoint,
         'daily_cap_minutes': dailyCapMinutes,
         'weekly_cap_minutes': weeklyCapMinutes,
-        'confidence_high': confidenceHigh,
-        'confidence_low': confidenceLow,
+        'late_deduction_enabled': lateDeductionEnabled,
+        'late_deduction_every_hours': lateDeductionEveryHours,
+        'late_deduction_points': lateDeductionPoints,
       };
 
   AllocationRule copyWith({
     int? minutesPerPoint,
     int? dailyCapMinutes,
     int? weeklyCapMinutes,
-    double? confidenceHigh,
-    double? confidenceLow,
+    bool? lateDeductionEnabled,
+    int? lateDeductionEveryHours,
+    int? lateDeductionPoints,
   }) =>
       AllocationRule(
         childId: childId,
         minutesPerPoint: minutesPerPoint ?? this.minutesPerPoint,
         dailyCapMinutes: dailyCapMinutes ?? this.dailyCapMinutes,
         weeklyCapMinutes: weeklyCapMinutes ?? this.weeklyCapMinutes,
-        confidenceHigh: confidenceHigh ?? this.confidenceHigh,
-        confidenceLow: confidenceLow ?? this.confidenceLow,
+        lateDeductionEnabled: lateDeductionEnabled ?? this.lateDeductionEnabled,
+        lateDeductionEveryHours: lateDeductionEveryHours ?? this.lateDeductionEveryHours,
+        lateDeductionPoints: lateDeductionPoints ?? this.lateDeductionPoints,
       );
 
-  /// The two checks the server enforces, mirrored so the form can explain a
+  /// The check the server enforces, mirrored so the form can explain a
   /// problem before anything is sent. The server still decides.
   String? get problem {
-    if (confidenceLow >= confidenceHigh) {
-      return 'The lower threshold must sit below the upper one, so that '
-          'uncertain photos still reach you.';
-    }
     if (weeklyCapMinutes < dailyCapMinutes) {
       return 'The weekly limit cannot be lower than the daily limit.';
     }
@@ -74,8 +86,9 @@ class AllocationRule {
       other.minutesPerPoint == minutesPerPoint &&
       other.dailyCapMinutes == dailyCapMinutes &&
       other.weeklyCapMinutes == weeklyCapMinutes &&
-      other.confidenceHigh == confidenceHigh &&
-      other.confidenceLow == confidenceLow;
+      other.lateDeductionEnabled == lateDeductionEnabled &&
+      other.lateDeductionEveryHours == lateDeductionEveryHours &&
+      other.lateDeductionPoints == lateDeductionPoints;
 
   @override
   int get hashCode => Object.hash(
@@ -83,7 +96,8 @@ class AllocationRule {
         minutesPerPoint,
         dailyCapMinutes,
         weeklyCapMinutes,
-        confidenceHigh,
-        confidenceLow,
+        lateDeductionEnabled,
+        lateDeductionEveryHours,
+        lateDeductionPoints,
       );
 }

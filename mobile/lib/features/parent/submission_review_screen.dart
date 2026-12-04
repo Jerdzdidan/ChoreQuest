@@ -177,6 +177,28 @@ class _SubmissionReviewScreenState extends ConsumerState<SubmissionReviewScreen>
               _ManualBanner(submission: s),
               const SizedBox(height: 12),
             ],
+            if (s.lateMinutes case final minutes?) ...[
+              Row(
+                children: [
+                  Icon(Icons.snooze_rounded, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      switch (s.latePointsOff ?? 0) {
+                        0 => '$name put this quest off for ${formatMinutes(minutes)}: '
+                            'not long enough for points to come off.',
+                        1 => '$name put this quest off for ${formatMinutes(minutes)}: '
+                            'approving it takes 1 point off.',
+                        final off => '$name put this quest off for ${formatMinutes(minutes)}: '
+                            'approving it takes $off points off.',
+                      },
+                      style: text.bodyMedium,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
             if (s.isSession && s.beforePhotoUrl != null)
               BeforeAfterPhotos(before: s.beforePhotoUrl!, after: s.photoUrl, chore: chore, name: name)
             else

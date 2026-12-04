@@ -10,10 +10,10 @@ import '../../shared/chore_icons.dart';
 import '../../shared/format.dart';
 import '../../shared/inline_error.dart';
 import '../../shared/quest_places.dart';
-import '../../shared/ringtones.dart';
 import '../../shared/schedule_text.dart';
 import '../../shared/strap.dart';
 import '../../shared/verification_tag.dart';
+import '../alarm/alarm_gate.dart';
 import 'parent_api.dart';
 import 'parent_providers.dart';
 import 'ringtone_field.dart';
@@ -54,7 +54,7 @@ class _AssignChoreSheetState extends ConsumerState<AssignChoreSheet> {
   late DateTime? _date = widget.existing?.scheduledDate;
   late final Set<int> _days = {...widget.existing?.daysOfWeek ?? everyDay};
   late ClockTime? _alarm = widget.existing?.dueTime;
-  late String _ringtone = widget.existing?.ringtoneKey ?? defaultRingtone;
+  late String _ringtone = widget.existing?.ringtoneKey ?? QuestSchedule.defaultRingtone;
 
   // Ticked to start with, unless this chore is outside that child's age
   // range: the server would refuse it, and the checkbox shows it unticked.
@@ -66,6 +66,10 @@ class _AssignChoreSheetState extends ConsumerState<AssignChoreSheet> {
 
   bool _busy = false;
   String? _error;
+
+  /// The server's word on the alarm time: another quest in the household
+  /// already rings then, and two alarms cannot ring at once.
+  String? _timeError;
 
   bool get _editing => widget.existing != null;
 
@@ -84,7 +88,10 @@ class _AssignChoreSheetState extends ConsumerState<AssignChoreSheet> {
       helpText: 'Alarm',
     );
     if (picked != null) {
-      setState(() => _alarm = ClockTime(picked.hour, picked.minute));
+      setState(() {
+        _alarm = ClockTime(picked.hour, picked.minute);
+        _timeError = null;
+      });
     }
   }
 
@@ -143,11 +150,21 @@ class _AssignChoreSheetState extends ConsumerState<AssignChoreSheet> {
       setState(() {
         _busy = true;
         _error = null;
+        _timeError = null;
       });
       try {
         await api.updateAssignment(existing.id, points: _points, location: _location, schedule: schedule);
         ref.invalidate(assignmentsProvider(existing.childId));
+        rearmAlarmsNow(ref);
         if (mounted) Navigator.of(context).pop(true);
+      } on ApiRejected catch (e) {
+        final clash = e.errorFor('due_time');
+        if (mounted) {
+          setState(() {
+            _error = clash == null ? e.message : null;
+            _timeError = clash;
+          });
+        }
       } on ApiException catch (e) {
         if (mounted) setState(() => _error = e.message);
       } finally {
@@ -166,8 +183,11 @@ class _AssignChoreSheetState extends ConsumerState<AssignChoreSheet> {
     setState(() {
       _busy = true;
       _error = null;
+      _timeError = null;
     });
     final failures = <String>[];
+    String? clash;
+    var assigned = false;
     for (final childId in _selected.toList()) {
       try {
         await api.assign(
@@ -179,18 +199,30 @@ class _AssignChoreSheetState extends ConsumerState<AssignChoreSheet> {
         );
         ref.invalidate(assignmentsProvider(childId));
         _selected.remove(childId);
+        assigned = true;
+      } on ApiRejected catch (e) {
+        // A clash is said once, under the alarm: the quest assigned to the
+        // first child already rings at that time for the next.
+        final time = e.errorFor('due_time');
+        if (time != null) {
+          clash ??= time;
+        } else {
+          failures.add('${_nameOf(childId)}: ${e.message}');
+        }
       } on ApiException catch (e) {
         failures.add('${_nameOf(childId)}: ${e.message}');
       }
     }
+    if (assigned && mounted) rearmAlarmsNow(ref);
     if (!mounted) return;
-    if (failures.isEmpty) {
+    if (failures.isEmpty && clash == null) {
       Navigator.of(context).pop(true);
       return;
     }
     setState(() {
       _busy = false;
-      _error = failures.join('\n');
+      _error = failures.isEmpty ? null : failures.join('\n');
+      _timeError = clash;
     });
   }
 
@@ -215,6 +247,7 @@ class _AssignChoreSheetState extends ConsumerState<AssignChoreSheet> {
     try {
       await ref.read(parentApiProvider).removeAssignment(existing.id);
       ref.invalidate(assignmentsProvider(existing.childId));
+      rearmAlarmsNow(ref);
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -335,6 +368,10 @@ class _AssignChoreSheetState extends ConsumerState<AssignChoreSheet> {
                     ),
               onTap: _busy ? null : _pickTime,
             ),
+            if (_timeError case final clash?) ...[
+              InlineError(clash),
+              const SizedBox(height: 8),
+            ],
             RingtoneField(
               value: _ringtone,
               enabled: !_busy,

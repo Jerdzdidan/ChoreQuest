@@ -22,6 +22,12 @@ object AppLockState {
      * lock screen is, and that is not the child leaving. [paused] turns true
      * when the child leaves; what was left of the paid minute is then in
      * [banked]. [startedAt] is when the lock screen handed the app over.
+     *
+     * [fromReserve] turns true once the minutes come from the child's
+     * [OfflineReserve] rather than the server: the phone was offline, or the
+     * server said their balance was spent. [balanceAfter] then counts what
+     * is left of the reserve, and [token] is empty for a session the lock
+     * screen opened offline.
      */
     class ChildSession(
         val childId: Int,
@@ -37,6 +43,7 @@ object AppLockState {
         var warned = false
         var seen = false
         var paused = false
+        var fromReserve = false
     }
 
     /**

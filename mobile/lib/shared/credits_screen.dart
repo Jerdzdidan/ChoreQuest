@@ -75,12 +75,10 @@ class CreditsScreen extends StatelessWidget {
             title: 'Kenney',
             licence: 'CC0 1.0 (public domain)',
             url: 'kenney.nl',
-            note: 'The older pets, the pictures on the story chapters, and the '
-                'alarm sounds.',
+            note: 'The older pets and the pictures on the story chapters.',
             items: const [
               'Animal Pack Redux',
               'Emotes pack',
-              '85 Short music jingles',
             ],
           ),
           const SizedBox(height: 20),

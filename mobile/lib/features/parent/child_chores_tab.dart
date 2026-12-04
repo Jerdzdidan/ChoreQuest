@@ -9,6 +9,7 @@ import '../../shared/chore_icons.dart';
 import '../../shared/format.dart';
 import '../../shared/schedule_text.dart';
 import '../../shared/verification_tag.dart';
+import '../alarm/alarm_gate.dart';
 import 'assign_chore_sheet.dart';
 import 'catalogue_picker_screen.dart';
 import 'parent_providers.dart';
@@ -103,6 +104,7 @@ class _AssignmentTile extends ConsumerWidget {
           .read(parentApiProvider)
           .updateAssignment(assignment.id, isActive: active);
       ref.invalidate(assignmentsProvider(child.id));
+      rearmAlarmsNow(ref);
     } on ApiException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)

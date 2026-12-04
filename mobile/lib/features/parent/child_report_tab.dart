@@ -252,6 +252,16 @@ class _LedgerRow extends StatelessWidget {
           QuestColors.of(context).xp.ink,
           l.note ?? 'Family quest',
         ),
+      LedgerKind.offlineReserve => (
+          Icons.wifi_off_rounded,
+          scheme.onSurfaceVariant,
+          'Saved on a phone for offline use',
+        ),
+      LedgerKind.reserveReturn => (
+          Icons.wifi_rounded,
+          scheme.onSurfaceVariant,
+          'Offline time settled',
+        ),
     };
     final overLimit = l.minutesForfeited ?? 0;
     final details = [

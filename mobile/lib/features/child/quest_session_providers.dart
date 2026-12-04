@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/alarm/alarm_safety_net.dart';
+import '../../core/alarm/alarm_sounds.dart';
+import '../../core/alarm/alarm_ticket_api.dart';
 import '../../core/alarm/plugin_alarm_backend.dart';
+import '../../core/alarm/quest_alarm_hold.dart';
 import '../../core/alarm/quest_alarm_service.dart';
 import '../../core/app_files.dart';
 import '../../core/camera/phone_session_camera.dart';
@@ -61,31 +64,57 @@ final modelConfigProvider = FutureProvider<ModelConfig>((ref) {
 
 /// The quest alarms on this phone (DV-4).
 final questAlarmServiceProvider = Provider<QuestAlarmService>(
-  (ref) => QuestAlarmService(const PluginAlarmBackend()),
+  (ref) => QuestAlarmService(const PluginAlarmBackend(), soundFor: ref.watch(alarmSoundsProvider).pathFor),
 );
 
 /// Stops a quest's ringing alarm and arms its next ring. The live session's
-/// first matching movement is its only caller (DV-6), with the safety net
-/// beside it (DV-7).
+/// first matching movement is its only caller (DV-6); the ring screen and
+/// the safety net (DV-7) go to the alarm service themselves.
 final alarmStopperProvider = Provider<void Function(Assignment assignment)>((ref) {
   final alarms = ref.watch(questAlarmServiceProvider);
   return (assignment) => alarms.stop(assignment).catchError((_) {});
 });
 
-/// The safety net beside the session (DV-7): the longest ring and the
-/// grown-up stop, both reported to the parent.
+/// Keeps other quests' alarms quiet while a child does a quest on this
+/// phone, and rings them once the child is done. One for the app's life, so
+/// it outlasts the sign-out a session can end with.
+final questAlarmHoldProvider = Provider<QuestAlarmHold>((ref) {
+  final hold = QuestAlarmHold(
+    alarms: () => ref.read(questAlarmServiceProvider),
+    lookUp: (id) async => ScheduleSync.find(await ref.read(scheduleSyncProvider).saved(), id)?.$2,
+  );
+  ref.onDispose(hold.dispose);
+  return hold;
+});
+
+/// A quest was sent, or saved to go once the connection is back: its alarm
+/// skips the rest of today on this phone, offline too, and the schedules
+/// are armed again at once.
+final questSentProvider = Provider<Future<void> Function(Assignment assignment)>((ref) {
+  return (assignment) async {
+    final store = ScheduleStore(appFile(ref.read(appFilesProvider), scheduleFileFor(assignment.childId)));
+    await store.markSent(assignment.id, DateTime.now());
+    await ref.read(scheduleSyncProvider).sync();
+  };
+});
+
+/// What the phone does for a child with its alarm ticket for them: works
+/// with no one signed in.
+final alarmTicketApiProvider = Provider<AlarmTicketApi>((ref) => AlarmTicketApi(ref.watch(sessionStoreProvider)));
+
+/// The safety net beside the session (DV-7): the longest ring, reported to
+/// the parent for the quest's child.
 final alarmSafetyNetProvider = Provider<AlarmSafetyNet>((ref) {
-  final api = ref.watch(childApiProvider);
+  final tickets = ref.watch(alarmTicketApiProvider);
   return AlarmSafetyNet(
     alarms: ref.watch(questAlarmServiceProvider),
-    report: api.reportAlarmEvent,
-    override: api.alarmOverride,
+    report: (kind, assignment) => tickets.reportAlarmEvent(assignment.childId, kind, assignment.id),
   );
 });
 
-/// The schedule saved on this phone (DV-2).
-final scheduleStoreProvider = Provider<ScheduleStore>(
-  (ref) => ScheduleStore(appFile(ref.watch(appFilesProvider), scheduleFileName)),
+/// A child's schedule saved on this phone (DV-2).
+final scheduleStoreProvider = Provider.family<ScheduleStore, int>(
+  (ref, childId) => ScheduleStore(appFile(ref.watch(appFilesProvider), scheduleFileFor(childId))),
 );
 
 /// What this phone's alarms need, read from Android (DV-1).
@@ -94,12 +123,15 @@ final readinessProbeProvider = Provider<ReadinessProbe>((ref) => const PlatformR
 /// Checks the phone, keeps the result and reports it with the last schedule
 /// sync (DV-10).
 final phoneReadinessProvider = Provider<PhoneReadinessService>((ref) {
-  final schedule = ref.watch(scheduleStoreProvider);
+  final me = switch (ref.watch(sessionProvider)) {
+    AsyncData(value: final ChildSession s) => s,
+    _ => null,
+  };
   return PhoneReadinessService(
     probe: ref.watch(readinessProbeProvider),
     store: ReadinessStore(appFile(ref.watch(appFilesProvider), 'phone_readiness.json')),
     report: ref.watch(childApiProvider).reportDeviceStatus,
-    lastSync: () async => (await schedule.load())?.fetchedAt,
+    lastSync: () async => me == null ? null : (await ref.read(scheduleStoreProvider(me.id)).load())?.fetchedAt,
     strap: ref.watch(strapStoreProvider),
   );
 });
@@ -107,13 +139,13 @@ final phoneReadinessProvider = Provider<PhoneReadinessService>((ref) {
 /// Whether a grown-up has said a phone strap is ready (CAM-3).
 final strapStoreProvider = Provider<StrapStore>((ref) => StrapStore(appFile(ref.watch(appFilesProvider), 'strap_ready')));
 
-/// Fetches the schedule, saves it and arms it (DV-3), for the signed-in
-/// child.
+/// Fetches every child's schedule on this phone, saves each and arms them
+/// (DV-3), whoever is signed in, or no one.
 final scheduleSyncProvider = Provider<ScheduleSync>(
   (ref) => ScheduleSync(
-    fetch: ref.watch(childApiProvider).mySchedule,
-    store: ref.watch(scheduleStoreProvider),
+    sources: () => scheduleSources(ref.read(sessionStoreProvider), ref.read(appFilesProvider)),
     alarms: ref.watch(questAlarmServiceProvider),
+    prepare: (assignments) => ref.read(alarmSoundsProvider).prepare(assignments.map((a) => a.ringtoneKey)),
   ),
 );
 

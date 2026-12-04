@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -5,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/app_lock/app_lock_platform.dart';
+import '../../core/app_lock/offline_reserve_sync.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/session/session_store.dart';
 import '../../shared/avatars.dart';
+import '../../shared/format.dart';
 import '../../shared/inline_error.dart';
 import '../../shared/password_field.dart';
 import '../auth/household_api.dart';
@@ -29,7 +32,14 @@ import 'app_lock_api.dart';
 /// - Grown-ups only apps show the children's faces dimmed.
 ///
 /// Each unlock signs its person in for that unlock only: whoever is signed in
-/// on the phone stays signed in. Without the server nothing opens (rule 9).
+/// on the phone stays signed in.
+///
+/// Without the server, only a child's offline reserve opens anything (rule
+/// 9): minutes the server already spent for this phone. The children shown
+/// are those whose PIN this phone saw the server accept, and the PIN is
+/// checked here. Grown-ups need the server, since their unlock is recorded
+/// before the app opens. The reserve also takes over when the server says a
+/// child's balance is spent.
 class LockScreen extends ConsumerStatefulWidget {
   const LockScreen({super.key, required this.request});
 
@@ -51,6 +61,8 @@ class _LockData {
     required this.roster,
     required this.known,
     this.icon,
+    this.offline = false,
+    this.reserveLeft = const {},
   });
 
   final String householdCode;
@@ -58,6 +70,13 @@ class _LockData {
   final HouseholdRoster roster;
   final Map<int, KnownGrownUp> known;
   final Uint8List? icon;
+
+  /// The server could not be reached: [roster] holds only the children
+  /// this phone can check offline, and no grown-ups.
+  final bool offline;
+
+  /// Offline: each child's reserve on this phone, in minutes.
+  final Map<int, int> reserveLeft;
 }
 
 class _NotPaired implements Exception {
@@ -105,13 +124,41 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     if (code == null) throw const _NotPaired();
     final deviceKey = await _platform.deviceKey();
     if (deviceKey == null) throw const _NotPaired();
-    final roster = await fetchHouseholdRoster(ref.read(clientForTokenProvider)(null), code);
+    final icon = await _platform.appIcon(_request.package);
+    final HouseholdRoster roster;
+    try {
+      roster = await fetchHouseholdRoster(ref.read(clientForTokenProvider)(null), code);
+    } on ApiUnreachable {
+      return _offline(code, deviceKey, icon);
+    } on ApiServerError {
+      return _offline(code, deviceKey, icon);
+    }
     return _LockData(
       householdCode: code,
       deviceKey: deviceKey,
       roster: roster,
       known: await store.readGrownUps(),
-      icon: await _platform.appIcon(_request.package),
+      icon: icon,
+    );
+  }
+
+  /// The lock screen with no server: the children this phone can check.
+  Future<_LockData> _offline(String code, String deviceKey, Uint8List? icon) async {
+    final children = await _platform.offlineChildren(code);
+    return _LockData(
+      householdCode: code,
+      deviceKey: deviceKey,
+      roster: HouseholdRoster(
+        code: code,
+        householdName: '',
+        children: [
+          for (final child in children) RosterChild(id: child.id, name: child.name, avatar: child.avatar),
+        ],
+      ),
+      known: const {},
+      icon: icon,
+      offline: true,
+      reserveLeft: {for (final child in children) child.id: child.minutesLeft},
     );
   }
 
@@ -132,36 +179,62 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   }
 
   Future<String?> _childPin(_LockData data, RosterChild child, String pin) async {
+    if (data.offline) return _childPinOffline(child, pin);
     final String token;
     try {
       token = await _api.childToken(householdCode: data.householdCode, childId: child.id, pin: pin);
+    } on ApiUnreachable {
+      // The server went away after the faces were shown.
+      return _childPinOffline(child, pin);
     } on ApiException catch (e) {
       return e.message;
     }
+    final platform = _platform;
+    // The server took this PIN, so the lock screen can check it offline.
+    unawaited(platform.rememberPin(
+      childId: child.id,
+      pin: pin,
+      name: child.name,
+      avatar: child.avatar,
+      householdCode: data.householdCode,
+    ));
     try {
       // Time left from the last locked app they left goes first; only then
-      // is a new minute bought.
-      final banked = await _platform.bankedMs(child.id) >= _bankWorthUsingMs &&
-          await _platform.startChildSession(
+      // is a new minute bought. The reserve on this phone comes after the
+      // balance.
+      final banked = await platform.bankedMs(child.id) >= _bankWorthUsingMs &&
+          await platform.startChildSession(
             package: _request.package,
             token: token,
             childId: child.id,
-            balanceAfter: await _api.balance(token: token),
+            balanceAfter: await _api.balance(token: token) + await platform.reserveLeft(child.id),
             useBank: true,
           );
       if (!banked) {
         final balance = await _api.openWithMinute(token: token, deviceKey: data.deviceKey, package: _request.package);
-        await _platform.startChildSession(
+        await platform.startChildSession(
           package: _request.package,
           token: token,
           childId: child.id,
-          balanceAfter: balance,
+          balanceAfter: balance + await platform.reserveLeft(child.id),
         );
       }
     } on ApiRejected catch (e) {
-      await _api.signOut(token);
       if (e.statusCode == 409) {
-        if (mounted) {
+        // Their balance is spent, but the server spent their reserve on
+        // this phone already: that opens it while it lasts.
+        final opened = await platform.startChildSession(
+          package: _request.package,
+          token: '',
+          childId: child.id,
+          balanceAfter: 0,
+          fromReserve: true,
+          reason: LockReason.timeUp,
+        );
+        unawaited(_keepReserve(token, child.id, thenSignOut: true));
+        if (opened) {
+          await _open();
+        } else if (mounted) {
           setState(() {
             _step = const _Who();
             _notice = 'No time left yet. Finish a quest to earn more.';
@@ -169,10 +242,66 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         }
         return null;
       }
+      await _api.signOut(token);
       return e.message;
     } on ApiException catch (e) {
       await _api.signOut(token);
       return e.message;
+    }
+    // The watcher signs the token out when the app is left; the reserve
+    // is settled and topped up meanwhile.
+    unawaited(_keepReserve(token, child.id, thenSignOut: false));
+    await _open();
+    return null;
+  }
+
+  /// Settles [childId]'s reserve on this phone and sets the next one aside,
+  /// with their token. Runs on after the lock screen has gone, so nothing
+  /// here touches the widget.
+  Future<void> _keepReserve(String token, int childId, {required bool thenSignOut}) async {
+    final platform = _platform;
+    final api = _api;
+    final client = ref.read(clientForTokenProvider)(token);
+    await syncOfflineReserve(platform: platform, client: client, childId: childId);
+    if (thenSignOut) await api.signOut(token);
+  }
+
+  /// No server: the PIN is checked on this phone, and the minutes come
+  /// from the child's reserve, banked time first.
+  Future<String?> _childPinOffline(RosterChild child, String pin) async {
+    final platform = _platform;
+    final problem = switch (await platform.checkPin(child.id, pin)) {
+      OfflinePin.ok => null,
+      OfflinePin.wrong => "That's not your PIN. Try again.",
+      OfflinePin.locked => 'Too many wrong PINs. Your saved time works again after you sign in with the internet on.',
+      OfflinePin.none => 'This phone has not seen your PIN with the internet on yet, so it cannot check it now.',
+    };
+    if (problem != null) return problem;
+
+    final opened = (await platform.bankedMs(child.id) >= _bankWorthUsingMs &&
+            await platform.startChildSession(
+              package: _request.package,
+              token: '',
+              childId: child.id,
+              balanceAfter: 0,
+              useBank: true,
+              fromReserve: true,
+            )) ||
+        await platform.startChildSession(
+          package: _request.package,
+          token: '',
+          childId: child.id,
+          balanceAfter: 0,
+          fromReserve: true,
+        );
+    if (!opened) {
+      if (mounted) {
+        setState(() {
+          _step = const _Who();
+          _notice = 'No saved time left on this phone. It can open again when the internet is back.';
+        });
+      }
+      return null;
     }
     await _open();
     return null;
@@ -261,12 +390,19 @@ class _LockScreenState extends ConsumerState<LockScreen> {
               final error = snapshot.error;
               if (error != null) return _cannotOpen(error);
               final data = snapshot.requireData;
+              // Offline, a grown-ups only app cannot open at all, nor any
+              // app on a phone that knows no child's PIN.
+              if (data.offline && (_grownUpsOnly || data.roster.children.isEmpty)) {
+                return _cannotOpen(const ApiUnreachable());
+              }
               return switch (_step) {
                 _Who() => _who(data),
                 _ChildPin(:final child) => _pinPad(
                     avatar: child.avatar,
                     name: child.name,
-                    hint: 'Type your PIN to use your earned time',
+                    hint: data.offline
+                        ? 'Type your PIN to use your saved time (${formatMinutes(data.reserveLeft[child.id] ?? 0)} left)'
+                        : 'Type your PIN to use your earned time',
                     onComplete: (pin) => _childPin(data, child, pin),
                   ),
                 _GrownUpPin(:final parent) => _pinPad(
@@ -324,11 +460,14 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final label = _request.label;
-    final banner = switch (_request.reason) {
-      LockReason.timeUp => "Time's up on $label.",
-      LockReason.offline => "ChoreQuest couldn't reach the server, so $label locked. It stays locked until ChoreQuest can.",
-      LockReason.locked => null,
-    };
+    final banner = data.offline
+        ? 'No internet right now. You can still use the time saved on this phone. '
+            'Grown-ups can open apps again when the internet is back.'
+        : switch (_request.reason) {
+            LockReason.timeUp => "Time's up on $label.",
+            LockReason.offline => "ChoreQuest couldn't reach the server, so $label locked.",
+            LockReason.locked => null,
+          };
     final notice = _notice;
     final icon = data.icon;
 

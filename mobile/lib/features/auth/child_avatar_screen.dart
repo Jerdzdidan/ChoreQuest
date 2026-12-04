@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/session/session_controller.dart';
+import '../child/quest_session_providers.dart';
 import '../../shared/inline_error.dart';
 import 'child_household_screen.dart';
 import 'child_pin_screen.dart';
@@ -44,6 +47,9 @@ class _ChildAvatarScreenState extends ConsumerState<ChildAvatarScreen> {
 
   Future<void> _useDifferentCode() async {
     await ref.read(sessionStoreProvider).forgetHousehold();
+    // The household's alarm tickets went with it: its quests stop ringing
+    // on this phone.
+    unawaited(ref.read(scheduleSyncProvider).sync().then((_) {}, onError: (_) {}));
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const ChildHouseholdScreen()),

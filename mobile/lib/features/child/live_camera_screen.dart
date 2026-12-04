@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../core/alarm/alarm_ticket_api.dart';
+import '../../core/alarm/quest_alarm_hold.dart';
 import '../../core/models/chore.dart';
 import '../../core/quest_session/fake_detector.dart';
 import '../../core/quest_session/frame_prep.dart';
@@ -18,6 +20,7 @@ import 'child_providers.dart';
 import 'quest_session_controller.dart';
 import 'quest_session_providers.dart';
 import 'submission_result_screen.dart';
+import 'submission_sender.dart';
 
 /// The live quest session (LS-2): the camera, the child doing the chore, and
 /// a Done button that is not on the screen at all until there has been
@@ -54,17 +57,32 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
     return chore.verificationMode == VerificationMode.motion && chore.modelClass != null;
   }
 
+  /// Kept from the start: the session may close because the child was
+  /// signed out, with no ref left to read.
+  late final AlarmTicketApi _delays;
+
+  /// Other quests' alarms wait until this one is done, however it ends.
+  late final QuestAlarmHold _hold;
+  late final Object _holding;
+
   @override
   void initState() {
     super.initState();
+    _hold = ref.read(questAlarmHoldProvider);
+    _holding = _hold.begin(widget.assignment);
+    // The late-point clock stops while the child is at it, and starts again
+    // if they leave it unfinished (dispose).
+    _delays = ref.read(alarmTicketApiProvider);
+    unawaited(_delays.recordDelay(widget.assignment.childId, widget.assignment.id, QuestDelay.started));
     WidgetsBinding.instance.addObserver(this);
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     unawaited(WakelockPlus.enable().catchError((_) {}));
     if (!_modelChecks) unawaited(_start());
   }
 
-  /// The child answered the strap question. The alarm keeps ringing while
-  /// they strap the phone on.
+  /// The child answered the strap question. The alarm is already quiet:
+  /// Start the chore stopped it, and opening the session stops any still
+  /// ringing (QuestAlarmHold).
   void _answer(bool strapped) {
     if (_strapped != null) return;
     setState(() => _strapped = strapped);
@@ -127,6 +145,10 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
     final outcome = controller.outcome;
     if (_leaving || outcome == null) return;
     _leaving = true;
+    if (outcome is Sent || outcome is Queued) {
+      // Done for today: its alarm does not ring again later today.
+      unawaited(ref.read(questSentProvider)(widget.assignment).catchError((_) {}));
+    }
     refreshChildData(ref);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -154,6 +176,12 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
 
   @override
   void dispose() {
+    // Closed with nothing sent or saved: stopped by the child, or the app
+    // left the screen and signed them out.
+    if (!_leaving) {
+      unawaited(_delays.recordDelay(widget.assignment.childId, widget.assignment.id, QuestDelay.left));
+    }
+    _hold.end(_holding);
     WidgetsBinding.instance.removeObserver(this);
     _controller
       ?..removeListener(_onChange)

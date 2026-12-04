@@ -18,12 +18,28 @@ import java.util.TimeZone
 
 class MainActivity : FlutterActivity() {
     private var appLock: AppLockChannel? = null
+    private var alarmSounds: AlarmSoundsChannel? = null
+
+    // Android's file picker for alarm music answers here.
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (alarmSounds?.onActivityResult(requestCode, resultCode, data) == true) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onDestroy() {
+        alarmSounds?.dispose()
+        alarmSounds = null
+        super.onDestroy()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         // App Lock (AL-3): its watcher, the phone's apps and the lock screen.
         appLock = AppLockChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+
+        // Quest alarm sounds (PS-8): the phone's own, and music added on it.
+        alarmSounds = AlarmSoundsChannel(this, flutterEngine.dartExecutor.binaryMessenger)
 
         // The phone's timezone as an IANA name such as "Asia/Manila", so the
         // server can count days at local midnight. Reading it needs no

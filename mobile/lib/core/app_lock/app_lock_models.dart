@@ -113,6 +113,13 @@ enum LockReason {
         'offline' => offline,
         _ => locked,
       };
+
+  /// As the watcher writes it.
+  String get key => switch (this) {
+        locked => 'locked',
+        timeUp => 'time_up',
+        offline => 'offline',
+      };
 }
 
 /// The watcher brought the lock screen up over [package].
@@ -130,4 +137,53 @@ class LockRequest {
 
   /// Earned time or Grown-ups only: whether a child may open it at all.
   final AppSetting setting;
+}
+
+/// What this phone has to tell the server about one child's offline
+/// reserve: the reserve it is about (null for none), everything drawn from
+/// it, and each locked app it opened, with the phone's time in
+/// milliseconds.
+class ReserveReport {
+  const ReserveReport({required this.reserveId, required this.usedMinutes, required this.unlocks});
+
+  const ReserveReport.none()
+      : reserveId = null,
+        usedMinutes = 0,
+        unlocks = const [];
+
+  final int? reserveId;
+  final int usedMinutes;
+  final List<({String package, int at})> unlocks;
+}
+
+/// A child's PIN, checked on the phone alone for an offline unlock.
+enum OfflinePin {
+  ok,
+  wrong,
+
+  /// Five wrong PINs: offline unlocking is off for them until they next
+  /// sign in with the server reachable.
+  locked,
+
+  /// This phone has never seen their PIN accepted by the server.
+  none;
+
+  static OfflinePin parse(String? raw) => switch (raw) {
+        'ok' => ok,
+        'wrong' => wrong,
+        'locked' => locked,
+        _ => none,
+      };
+}
+
+/// A child the lock screen can offer while the server cannot be reached.
+class OfflineChild {
+  const OfflineChild({required this.id, required this.name, required this.avatar, required this.minutesLeft});
+
+  final int id;
+  final String name;
+  final String avatar;
+
+  /// Of their offline reserve on this phone.
+  final int minutesLeft;
 }

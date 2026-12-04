@@ -28,6 +28,7 @@ class AppLockChannel(private val activity: Activity, messenger: BinaryMessenger)
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val config get() = AppLockConfig.of(activity)
+    private val reserve get() = OfflineReserve.of(activity)
 
     init {
         channel.setMethodCallHandler { call, result ->
@@ -119,6 +120,12 @@ class AppLockChannel(private val activity: Activity, messenger: BinaryMessenger)
             // watcher buys the rest. Any banked time is used up here, so it
             // is never lost and never used twice. False when use_bank finds
             // nothing banked any more: the lock screen then buys a minute.
+            //
+            // With from_reserve, the minutes come from the child's offline
+            // reserve instead (no token: the server was not reached, or said
+            // the balance is spent). Without use_bank its first minute is
+            // drawn here, and false means none is left. The opening is kept
+            // for the next report (rule 10).
             "startChildSession" -> {
                 val pkg = call.argument<String>("package")
                 val token = call.argument<String>("token")
@@ -128,6 +135,7 @@ class AppLockChannel(private val activity: Activity, messenger: BinaryMessenger)
                     return
                 }
                 val useBank = call.argument<Boolean>("use_bank") ?: false
+                val fromReserve = call.argument<Boolean>("from_reserve") ?: false
                 val now = System.currentTimeMillis()
                 val (started, replaced) = synchronized(AppLockState) {
                     // A session still open is another app left behind: bank it first.
@@ -135,21 +143,79 @@ class AppLockChannel(private val activity: Activity, messenger: BinaryMessenger)
                     before?.let { AppLockState.pause(it, now) }
                     val bank = AppLockState.banked[childId] ?: 0L
                     if (useBank && bank <= 0L) return@synchronized false to before
+                    if (fromReserve && !useBank && reserve.draw(childId) == null) return@synchronized false to before
                     AppLockState.banked.remove(childId)
                     AppLockState.child = AppLockState.ChildSession(
                         childId = childId,
                         pkg = pkg,
                         token = token,
                         paidUntil = now + bank + (if (useBank) 0L else 60_000L),
-                        balanceAfter = call.argument<Int>("balance_after") ?: 0,
+                        balanceAfter = if (fromReserve) reserve.left(childId) else call.argument<Int>("balance_after") ?: 0,
                         startedAt = now,
-                    )
+                    ).apply {
+                        if (fromReserve) {
+                            this.fromReserve = true
+                            endReason = call.argument<String>("reason") ?: AppLockState.REASON_OFFLINE
+                        }
+                    }
+                    if (fromReserve) reserve.opened(childId, pkg, now)
                     AppLockState.pending = null
                     true to before
                 }
-                if (replaced != null && replaced.token != token) signOut(replaced.token)
+                if (replaced != null && replaced.token != token && replaced.token.isNotEmpty()) signOut(replaced.token)
                 result.success(started)
             }
+            // The offline reserve (OfflineReserve): minutes left, the report
+            // for the server, its answer, and the PIN checked offline.
+            "reserveLeft" -> result.success(call.argument<Number>("child_id")?.toInt()?.let { reserve.left(it) } ?: 0)
+            "reserveReport" -> {
+                val childId = call.argument<Number>("child_id")?.toInt()
+                result.success(childId?.let { reserve.report(it) })
+            }
+            "keepReserve" -> {
+                val childId = call.argument<Number>("child_id")?.toInt()
+                if (childId == null) {
+                    result.error("app_lock", "child_id is needed", null)
+                    return
+                }
+                val left = reserve.keep(
+                    childId = childId,
+                    reserveId = call.argument<Number>("reserve_id")?.toLong() ?: 0L,
+                    minutes = call.argument<Number>("minutes")?.toInt() ?: 0,
+                    reportedUsed = call.argument<Number>("reported_used")?.toInt() ?: 0,
+                    reportedUnlocks = call.argument<Number>("reported_unlocks")?.toInt() ?: 0,
+                )
+                // A countdown running on the server's minutes now has the
+                // reserve after them.
+                val balance = call.argument<Number>("balance_minutes")?.toInt()
+                if (balance != null) {
+                    synchronized(AppLockState) {
+                        AppLockState.child?.takeIf { it.childId == childId && !it.fromReserve && it.more }
+                            ?.let { it.balanceAfter = balance.coerceAtLeast(0) + left }
+                    }
+                }
+                result.success(left)
+            }
+            "rememberPin" -> {
+                val childId = call.argument<Number>("child_id")?.toInt()
+                val pin = call.argument<String>("pin")
+                if (childId != null && pin != null) {
+                    reserve.rememberPin(
+                        childId,
+                        pin,
+                        name = call.argument<String>("name") ?: "",
+                        avatar = call.argument<String>("avatar") ?: "",
+                        household = call.argument<String>("household") ?: "",
+                    )
+                }
+                result.success(null)
+            }
+            "checkPin" -> {
+                val childId = call.argument<Number>("child_id")?.toInt()
+                val pin = call.argument<String>("pin")
+                result.success(if (childId == null || pin == null) OfflineReserve.PIN_NONE else reserve.checkPin(childId, pin))
+            }
+            "offlineChildren" -> result.success(reserve.offlineChildren(call.argument<String>("household") ?: ""))
             "allowGrownUp" -> {
                 val pkg = call.argument<String>("package")
                 synchronized(AppLockState) {

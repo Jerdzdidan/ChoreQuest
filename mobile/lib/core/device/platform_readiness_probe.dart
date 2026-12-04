@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '../session/leaving_on_purpose.dart';
 import 'phone_readiness.dart';
 
 /// Answered by MainActivity from Android's own settings.
@@ -33,9 +34,13 @@ class PlatformReadinessProbe implements ReadinessProbe {
   @override
   Future<FixOutcome> openMakerBattery() => _ask('openMakerBattery');
 
+  /// Each opens a permission prompt or a settings page over ChoreQuest; the
+  /// person comes back still signed in.
   Future<FixOutcome> _ask(String method, [Map<String, Object?>? arguments]) async {
     try {
-      return FixOutcome.parse(await _channel.invokeMethod<String>(method, arguments));
+      return FixOutcome.parse(
+        await leavingOnPurpose.around(() => _channel.invokeMethod<String>(method, arguments)),
+      );
     } catch (_) {
       return FixOutcome.unavailable;
     }

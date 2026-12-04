@@ -7,7 +7,15 @@ enum LedgerKind {
   reversal,
 
   /// A share of a family quest's reward (F3).
-  familyReward;
+  familyReward,
+
+  /// Minutes kept on a phone for App Lock to use offline: spent ahead of
+  /// time, so negative.
+  offlineReserve,
+
+  /// That reserve given back whole when the phone reported in, beside a
+  /// consumed row for what it used.
+  reserveReturn;
 
   /// Null for a kind this version of the app does not know, which the report
   /// leaves out rather than guess at.
@@ -16,6 +24,8 @@ enum LedgerKind {
         'consumed' => consumed,
         'reversal' => reversal,
         'family_reward' => familyReward,
+        'offline_reserve' => offlineReserve,
+        'reserve_return' => reserveReturn,
         _ => null,
       };
 }

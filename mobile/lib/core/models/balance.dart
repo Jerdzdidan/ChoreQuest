@@ -10,6 +10,7 @@ class Balance {
     required this.dailyRemaining,
     required this.weeklyRemaining,
     required this.minutesPerPoint,
+    this.reservedMinutes = 0,
   });
 
   factory Balance.fromJson(Map<String, dynamic> json) => Balance(
@@ -21,6 +22,7 @@ class Balance {
         dailyRemaining: json['daily_remaining'] as int,
         weeklyRemaining: json['weekly_remaining'] as int,
         minutesPerPoint: json['minutes_per_point'] as int,
+        reservedMinutes: json['reserved_minutes'] as int? ?? 0,
       );
 
   /// Can briefly be below zero after a parent overturns an approval whose
@@ -33,6 +35,11 @@ class Balance {
   final int dailyRemaining;
   final int weeklyRemaining;
   final int minutesPerPoint;
+
+  /// Kept on phones for App Lock to use offline (rule 9). The server has
+  /// spent these already, so they are not in [balanceMinutes], but they are
+  /// still the child's until a phone reports using them.
+  final int reservedMinutes;
 
   int get spendableMinutes => balanceMinutes < 0 ? 0 : balanceMinutes;
 

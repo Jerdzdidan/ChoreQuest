@@ -15,8 +15,10 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.widget.RemoteViews
 import com.chorequest.MainActivity
 import com.chorequest.R
 import org.json.JSONObject
@@ -40,9 +42,10 @@ import java.util.concurrent.Executors
  *   changes, and tells whoever holds the phone when a permission App Lock
  *   needs is taken away (rule 10, AL-4).
  *
- * Its notification is the countdown while a child spends minutes, and says
- * "App Lock is on" otherwise. The same countdown floats over the app in
- * larger numbers, as a [CountdownBubble]. Started again by Android if it is stopped
+ * Its notification is the countdown while a child spends minutes, the time
+ * left in large numbers on its right, and says "App Lock is on" otherwise.
+ * A minute before a child's time ends, a second notification pops up over
+ * the app to say so. Started again by Android if it is stopped
  * (START_STICKY), and after a restart by [AppLockBootReceiver].
  */
 class AppLockService : Service() {
@@ -63,10 +66,7 @@ class AppLockService : Service() {
     private var lastReported: String? = null
     private var shownProblem: String? = null
     private var shownCountdown = -1L
-    private var shownBubble = 0L
     private var refusedShown = false
-
-    private lateinit var bubble: CountdownBubble
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -91,7 +91,6 @@ class AppLockService : Service() {
         super.onCreate()
         config = AppLockConfig.of(this)
         foreground = ForegroundApp(this)
-        bubble = CountdownBubble(this)
         createChannels()
     }
 
@@ -138,7 +137,6 @@ class AppLockService : Service() {
             }
             thread.quitSafely()
         }
-        bubble.close()
         network.shutdown()
         super.onDestroy()
     }
@@ -196,9 +194,12 @@ class AppLockService : Service() {
         if (session.more && !session.requesting && inFront == session.pkg && now >= session.paidUntil - EARLY_MS) {
             buyMinute(session)
         }
-        if (!session.more && !session.requesting && !session.warned) {
+        // A pop-up once a minute is left, by the same end the countdown
+        // shows: balanceAfter is zero once no more minutes are coming.
+        val end = session.paidUntil + session.balanceAfter * MINUTE_MS
+        if (!session.warned && end - now <= WARN_BEFORE_MS) {
             session.warned = true
-            warnLastMinute(session)
+            warnLastMinute(session, end)
         }
         val grace = if (session.requesting) GRACE_MS else 0L
         if (now >= session.paidUntil + grace) {
@@ -239,12 +240,21 @@ class AppLockService : Service() {
         }
     }
 
-    /** The next minute, from the server. Holds AppLockState's lock. */
+    private val reserve: OfflineReserve by lazy { OfflineReserve.of(this) }
+
+    /**
+     * The next minute: from the server, or from the child's offline reserve
+     * once the server cannot be reached or says their balance is spent.
+     * Holds AppLockState's lock.
+     */
     private fun buyMinute(session: AppLockState.ChildSession) {
+        if (session.fromReserve) {
+            drawReserve(session, session.endReason)
+            return
+        }
         val base = config.baseUrl
         if (base == null) {
-            session.more = false
-            session.endReason = AppLockState.REASON_OFFLINE
+            drawReserve(session, AppLockState.REASON_OFFLINE)
             return
         }
         session.requesting = true
@@ -265,20 +275,45 @@ class AppLockService : Service() {
                         } else {
                             session.paidUntil += MINUTE_MS
                         }
-                        session.balanceAfter = answer.body?.optInt("balance_minutes", 0) ?: 0
+                        // The reserve on this phone comes after the balance.
+                        session.balanceAfter = (answer.body?.optInt("balance_minutes", 0) ?: 0) + reserve.left(session.childId)
                         if (session.balanceAfter <= 0) session.more = false
                     }
-                    // No answer: no minute. The app locks when the paid one ends.
-                    0 -> {
+                    // No answer, or no time left on the server: the reserve
+                    // on this phone, while it lasts. Then the app locks when
+                    // the paid minute ends.
+                    0 -> drawReserve(session, AppLockState.REASON_OFFLINE)
+                    409 -> drawReserve(session, AppLockState.REASON_TIME_UP)
+                    // Anything else (the app is no longer Earned time, the
+                    // token is gone): no more minutes.
+                    else -> {
                         session.more = false
-                        session.endReason = AppLockState.REASON_OFFLINE
+                        session.balanceAfter = 0
                     }
-                    // 409: no time left. Anything else (the app is no longer
-                    // Earned time, the token is gone): no more minutes either.
-                    else -> session.more = false
                 }
             }
         }
+    }
+
+    /**
+     * One minute of the child's offline reserve: already spent by the
+     * server when it was set aside, so the phone still counts down only
+     * minutes the server wrote. None is drawn for a child who has left.
+     * Holds AppLockState's lock.
+     */
+    private fun drawReserve(session: AppLockState.ChildSession, reason: String) {
+        session.endReason = reason
+        val left = if (session.paused) null else reserve.draw(session.childId)
+        if (left == null) {
+            // Nothing more is coming: the countdown ends with the paid minute.
+            session.more = false
+            session.balanceAfter = 0
+            return
+        }
+        session.fromReserve = true
+        session.paidUntil += MINUTE_MS
+        session.balanceAfter = left
+        if (left <= 0) session.more = false
     }
 
     /** Holds AppLockState's lock. */
@@ -286,6 +321,8 @@ class AppLockService : Service() {
         if (AppLockState.child === session) AppLockState.child = null
         notifications?.cancel(WARNING_ID)
         val base = config.baseUrl ?: return
+        // Opened offline from the reserve: no token to sign out.
+        if (session.token.isEmpty()) return
         // After any minute still being bought: the network thread runs in order.
         network.execute { AppLockHttp.post("$base/logout", JSONObject(), session.token) }
     }
@@ -312,43 +349,24 @@ class AppLockService : Service() {
      */
     private fun passesThrough(pkg: String): Boolean = pkg in PASS_THROUGH
 
-    private fun warnLastMinute(session: AppLockState.ChildSession) {
+    /** Pops up over the app, counting down to [end]. */
+    private fun warnLastMinute(session: AppLockState.ChildSession, end: Long) {
         val label = label(this, session.pkg)
-        if (session.endReason == AppLockState.REASON_OFFLINE) {
-            alert(WARNING_ID, "$label locks in less than a minute", "ChoreQuest can't reach the server, so no more minutes can be spent.")
+        if (session.endReason == AppLockState.REASON_OFFLINE && !session.more) {
+            alert(WARNING_ID, "$label locks in less than a minute", "ChoreQuest can't reach the server, so no more minutes can be spent.", end)
         } else {
-            alert(WARNING_ID, "1 minute left on $label", "Then it locks until more time is earned.")
+            alert(WARNING_ID, "Your time on $label is nearly up", "1 minute left. Then it locks until more time is earned.", end)
         }
     }
 
-    /**
-     * The notification counts down from the moment the lock screen hands the
-     * app over; the floating countdown, to the same end, once the app is in
-     * front. Both go when the session ends, whether the time ran out or the
-     * child left.
-     */
     private fun updateCountdown() {
-        var pkg: String? = null
-        var end = 0L
-        var inApp = false
-        synchronized(AppLockState) {
-            AppLockState.child?.let {
-                pkg = it.pkg
-                end = it.paidUntil + it.balanceAfter * MINUTE_MS
-                inApp = it.seen
-            }
+        val countdown: Pair<String, Long>? = synchronized(AppLockState) {
+            AppLockState.child?.let { it.pkg to it.paidUntil + it.balanceAfter * MINUTE_MS }
         }
-        val bubbleEnd = if (inApp) end else 0L
-        if (end == shownCountdown && bubbleEnd == shownBubble) return
-        val label = pkg?.let { label(this, it) }
-        if (end != shownCountdown) {
-            shownCountdown = end
-            notifications?.notify(WATCH_ID, watching(label?.let { it to end }))
-        }
-        if (bubbleEnd != shownBubble) {
-            shownBubble = bubbleEnd
-            if (label != null && bubbleEnd != 0L) bubble.show(label, bubbleEnd) else bubble.hide()
-        }
+        val end = countdown?.second ?: 0L
+        if (end == shownCountdown) return
+        shownCountdown = end
+        notifications?.notify(WATCH_ID, watching(countdown?.let { label(this, it.first) to it.second }))
     }
 
     private fun checkHealth(now: Long) {
@@ -465,38 +483,54 @@ class AppLockService : Service() {
             .setOngoing(true)
             .setContentIntent(openChoreQuest())
             .setPriority(Notification.PRIORITY_LOW)
-        return if (countdown == null) {
-            builder
+        if (countdown == null) {
+            return builder
                 .setContentTitle("App Lock is on")
                 .setContentText("Locked apps open with earned time or a grown-up's PIN.")
                 .setShowWhen(false)
                 .build()
-        } else {
-            builder
-                .setContentTitle("${countdown.first}: time left")
-                .setContentText("Earned time, spent one minute at a time.")
-                .setWhen(countdown.second)
-                .setShowWhen(true)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-                .build()
         }
+        val (label, end) = countdown
+        val title = "$label: time left"
+        val text = "Earned time, spent one minute at a time."
+        builder.setContentTitle(title).setContentText(text)
+        // The time left in large numbers on the right, counting down on its
+        // own: Android ticks the clock, so nothing is posted each second.
+        val views = RemoteViews(packageName, R.layout.app_lock_countdown).apply {
+            setTextViewText(R.id.countdown_title, title)
+            setTextViewText(R.id.countdown_text, text)
+            setChronometer(R.id.countdown_clock, SystemClock.elapsedRealtime() + (end - System.currentTimeMillis()), null, true)
+            setChronometerCountDown(R.id.countdown_clock, true)
+        }
+        return builder
+            .setShowWhen(false)
+            .setStyle(Notification.DecoratedCustomViewStyle())
+            .setCustomContentView(views)
+            .build()
     }
 
+    /**
+     * A notification that pops up over whatever is on screen. With
+     * [countdownTo], it counts down to that time.
+     */
     @Suppress("DEPRECATION")
-    private fun alert(id: Int, title: String, text: String) {
-        notifications?.notify(
-            id,
-            builder(ALERT_CHANNEL)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setStyle(Notification.BigTextStyle().bigText(text))
-                .setContentIntent(openChoreQuest())
-                .setAutoCancel(true)
-                .setPriority(Notification.PRIORITY_HIGH)
-                .build(),
-        )
+    private fun alert(id: Int, title: String, text: String, countdownTo: Long? = null) {
+        val builder = builder(ALERT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(openChoreQuest())
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            // Before Android 8 the pop-up comes from priority and sound;
+            // after it, from the channel's high importance.
+            .setPriority(Notification.PRIORITY_HIGH)
+            .setDefaults(Notification.DEFAULT_ALL)
+        if (countdownTo != null) {
+            builder.setWhen(countdownTo).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+        }
+        notifications?.notify(id, builder.build())
     }
 
     companion object {
@@ -515,6 +549,9 @@ class AppLockService : Service() {
         /** Twice a second, as the plan asks. */
         private const val LOOK_EVERY_MS = 500L
         private const val MINUTE_MS = 60_000L
+
+        /** The "nearly up" pop-up comes this long before a child's time ends. */
+        private const val WARN_BEFORE_MS = 60_000L
 
         /** The next minute is bought this long before the paid one ends... */
         private const val EARLY_MS = 5_000L

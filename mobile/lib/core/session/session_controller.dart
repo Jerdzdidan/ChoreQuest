@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../app_lock/app_lock_platform.dart';
+import '../app_lock/offline_reserve_sync.dart';
 import '../notifications/local_notifier.dart';
 import 'device_timezone.dart';
 import 'session.dart';
@@ -113,20 +115,67 @@ class SessionController extends AsyncNotifier<Session> {
     await _store.rememberGrownUp(session.id, email: session.email, pinTicket: ticket);
   }
 
+  /// Sends this phone's key, so the server issues the phone an alarm ticket
+  /// for the child (or replaces the one it has), kept after they are signed
+  /// out so their quest alarms keep ringing here.
   Future<void> signInChild({
     required String householdCode,
     required int childId,
     required String pin,
   }) async {
+    final deviceKey = await ref.read(appLockPlatformProvider).deviceKey();
     final body = await _api.post(
       '/child/login',
-      body: {'household_code': householdCode, 'child_id': childId, 'pin': pin},
+      body: {'household_code': householdCode, 'child_id': childId, 'pin': pin, 'device_key': ?deviceKey},
     );
     await _store.writeHouseholdCode(householdCode);
+    final ticket = body['alarm_ticket'] as String?;
+    final child = body['child'] as Map<String, dynamic>;
+    if (ticket != null) {
+      await _store.keepAlarmTicket(AlarmTicket(
+        childId: child['id'] as int,
+        ticket: ticket,
+        name: child['name'] as String,
+        avatar: child['avatar'] as String,
+      ));
+    }
     await _adopt(
       ChildSession.fromAuthResponse(body, householdCode: householdCode),
     );
     unawaited(_reportTimezone());
+    unawaited(_keepOfflineReserve(child, pin, householdCode, body['token'] as String));
+  }
+
+  /// App Lock's offline reserve on this phone (rule 9). On a phone App Lock
+  /// is on for, the PIN the server just accepted is kept as a salted check,
+  /// so the lock screen can tell it is this child offline. The reserve is
+  /// settled and set aside again with the token just issued; a reserve left
+  /// from before App Lock was turned off is settled all the same.
+  Future<void> _keepOfflineReserve(
+    Map<String, dynamic> child,
+    String pin,
+    String householdCode,
+    String token,
+  ) async {
+    final platform = ref.read(appLockPlatformProvider);
+    final childId = child['id'] as int;
+    final appLockOn = (await platform.status())?.enabled ?? false;
+    if (appLockOn) {
+      await platform.rememberPin(
+        childId: childId,
+        pin: pin,
+        name: child['name'] as String,
+        avatar: child['avatar'] as String,
+        householdCode: householdCode,
+      );
+    } else if ((await platform.reserveReport(childId)).reserveId == null) {
+      return;
+    }
+    await syncOfflineReserve(
+      platform: platform,
+      client: ApiClient(readToken: () async => token),
+      childId: childId,
+    );
   }
 
   /// Revoking the token on the server is best effort. Signing out on the
@@ -139,6 +188,23 @@ class SessionController extends AsyncNotifier<Session> {
       // someone signed in on this phone.
     }
     await _endSession();
+  }
+
+  /// ChoreQuest left the screen (app.dart): whoever was signed in is signed
+  /// out. The phone forgets first, since Android may stop an app in the
+  /// background at any moment; the server is told after, best effort.
+  Future<void> signOutOnLeaving() async {
+    final current = state;
+    if (current is! AsyncData<Session>) return;
+    final token = current.value.token;
+    if (token == null) return;
+    await _endSession();
+    try {
+      await ApiClient(readToken: () async => token).post('/logout');
+    } on ApiException {
+      // The token stays valid on the server until it is revoked another
+      // way, but no copy of it is left on this phone.
+    }
   }
 
   /// The signed-in parent changed their own account, and the server has

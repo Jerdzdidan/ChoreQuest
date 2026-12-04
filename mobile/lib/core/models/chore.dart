@@ -205,7 +205,9 @@ class QuestSchedule {
     this.alarmEnabled = true,
   });
 
-  static const defaultRingtone = 'classic';
+  /// The ringing phone's own alarm sound (AlarmSounds), as the server's
+  /// Assignment::DEFAULT_RINGTONE.
+  static const defaultRingtone = 'default';
 
   final Recurrence recurrence;
 
@@ -252,11 +254,13 @@ class Assignment {
     this.daysOfWeek,
     this.ringtoneKey = QuestSchedule.defaultRingtone,
     this.alarmEnabled = true,
+    this.sentOn,
   });
 
   factory Assignment.fromJson(Map<String, dynamic> json) {
     final scheduled = json['scheduled_date'] as String?;
     final days = json['days_of_week'] as List?;
+    final sent = json['sent_on'] as String?;
     return Assignment(
       id: json['id'] as int,
       childId: json['child_id'] as int,
@@ -270,12 +274,19 @@ class Assignment {
       daysOfWeek: days == null ? null : [for (final day in days) day as int],
       ringtoneKey: json['ringtone_key'] as String? ?? QuestSchedule.defaultRingtone,
       alarmEnabled: json['alarm_enabled'] as bool? ?? true,
+      sentOn: sent == null ? null : parseApiDate(sent),
     );
   }
 
   final int id;
   final int childId;
   final int points;
+
+  /// The household's latest day this quest was sent and not sent back, from
+  /// a schedule (GET /my/schedule) or this phone's own record of sending it
+  /// (ScheduleStore): that day's ring is skipped. Null from every other
+  /// endpoint.
+  final DateTime? sentOn;
   final ClockTime? dueTime;
   final Recurrence recurrence;
   final DateTime? scheduledDate;

@@ -161,7 +161,7 @@ class QuestSession {
   /// The alarm rang (DV-5).
   void ring() => _go(SessionState.ringing);
 
-  /// The child tapped Start the quest. The alarm keeps ringing.
+  /// The child tapped Start the quest.
   void start() {
     startedAt = _now();
     _go(SessionState.starting);

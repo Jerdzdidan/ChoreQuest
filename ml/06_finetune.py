@@ -24,7 +24,8 @@ Accuracy on the held-out households (the test split) is reported before and
 after stage 3, separately for your own clips and the public ones, so the gain
 from your recordings is visible. The best epoch of each stage by validation
 macro-F1 is kept: artifacts/work/stage2.keras and stage3.keras, with
-artifacts/metrics/stage2.json and stage3.json.
+artifacts/metrics/stage2.json and stage3.json. The weights a stage starts
+from count as its epoch 0, so a stage that improves nothing keeps them.
 
 Frames are decoded once into data/frames/ (the centre square, 256 x 256, 8 a
 second, about 1.5 MB a second of video) and read from there afterwards.
@@ -258,7 +259,12 @@ def scores(model, data, keys):
 
 
 def train_stage(name, model, train, val, epochs, keys, keras):
-    best, best_f1, history = model.get_weights(), -1.0, []
+    # The starting weights are scored first, so a stage that makes nothing
+    # better on validation hands on what it was given (epoch 0).
+    start = scores(model, val, keys)
+    best, best_f1 = model.get_weights(), start["macro_f1"] or 0
+    history = [{"epoch": 0, "loss": None, **{f"val_{k}": v for k, v in start.items()}}]
+    print(f"{name} epoch   0  (start)      validation macro-F1 {start['macro_f1']}")
     for epoch in range(1, epochs + 1):
         loss = model.fit(train, epochs=1, verbose=0).history["loss"][-1]
         result = scores(model, val, keys)
@@ -282,6 +288,11 @@ def main():
 
     import tensorflow as tf
     from tensorflow import keras
+
+    # On TensorFlow 2.21 (CPU), the second fit() stopped with AlreadyExistsError
+    # on a temporary variable the arithmetic optimiser adds when it rewrites
+    # the sum of the three losses. Without that one rewrite, fit() runs again.
+    tf.config.optimizer.set_experimental_options({"arithmetic_optimization": False})
 
     p.need_ffmpeg()
     stage1_path = p.WORK / "stage1.keras"

@@ -44,6 +44,11 @@
 /ml/**/__pycache__/
 *.h5
 *.keras
+# 08's own output: the copies the app ships are committed in mobile/assets/models/
+/ml/artifacts/*.tflite
+/ml/artifacts/model_card.json
+/ml/artifacts/reference.json
+/ml/artifacts/reference_frames.bin
 # the exported model IS committed - it ships inside the APK
 !/ml/artifacts/chore_verifier.tflite
 

@@ -12,7 +12,9 @@ same way across its 16 frames: a horizontal flip, a random-resized crop (70 to
 100 percent of the square), brightness, contrast and colour jitter, a small
 rotation; and in time: a random start, speed between 0.8x and 1.25x, and now and
 then a dropped frame (the previous one repeated). Movement energy is worked out
-from the augmented frames, as the phone would see them.
+from the augmented frames, as the phone would see them. As in stage 1, a
+window's history comes from the clips before it of the same chore in the same
+home (pipeline.with_history), with no movement counted across a join.
 
 Stage 3. Training continues with your own propped-phone and CCTV clips (domain
 "own" in clips.csv) weighted three times the public ones: the public datasets
@@ -22,7 +24,8 @@ Accuracy on the held-out households (the test split) is reported before and
 after stage 3, separately for your own clips and the public ones, so the gain
 from your recordings is visible. The best epoch of each stage by validation
 macro-F1 is kept: artifacts/work/stage2.keras and stage3.keras, with
-artifacts/metrics/stage2.json and stage3.json.
+artifacts/metrics/stage2.json and stage3.json. The weights a stage starts
+from count as its epoch 0, so a stage that improves nothing keeps them.
 
 Frames are decoded once into data/frames/ (the centre square, 256 x 256, 8 a
 second, about 1.5 MB a second of video) and read from there afterwards.
@@ -37,6 +40,9 @@ UNFREEZE_FROM = "block_13_expand"
 SPEEDS = (0.8, 1.25)
 DROP = 0.1
 CACHE_SIDE = 256
+# History in cached frames (8 a second): enough for a whole window at the
+# fastest training speed, kept even so it falls on a 4-a-second frame.
+HISTORY_CACHED = 2 * int(np.ceil(SPEEDS[1] * p.CLIP_FPS / p.FPS * p.HISTORY / 2))
 
 
 # ---------------------------------------------------------------- frames
@@ -54,15 +60,51 @@ def cached_frames(clip):
     return np.load(path, mmap_mode="r")
 
 
-def positions(count, rng, augment, end=None):
+def history_frames(clip, earlier):
+    """The clip's cached frames with up to HISTORY_CACHED frames from the end
+    of the clips before it in front (pipeline.with_history, at 8 a second):
+    the pieces, oldest first, each still memory-mapped, and how many frames of
+    history there are."""
+    pieces, have = [], 0
+    for previous in earlier:
+        if have >= HISTORY_CACHED:
+            break
+        frames = cached_frames(previous)
+        take = min(HISTORY_CACHED - have, len(frames))
+        if take:
+            pieces.insert(0, frames[len(frames) - take:])
+            have += take
+    return pieces + [cached_frames(clip)], have
+
+
+def gather(pieces, idx):
+    """The frames at these positions of the pieces joined end to end, and per
+    frame 1, or 0 for the first frame after a join: the movement there is a cut
+    between two clips, which the phone never sees (pipeline.energies gives each
+    clip's first frame none either)."""
+    starts = np.cumsum([0] + [len(piece) for piece in pieces[:-1]])
+    frames = []
+    for i in idx:
+        k = int(np.searchsorted(starts, i, side="right")) - 1
+        frames.append(pieces[k][i - starts[k]])
+    calm = np.ones(len(idx), np.float32)
+    for k in range(1, len(idx)):
+        if any(idx[k - 1] < s <= idx[k] for s in starts[1:]):
+            calm[k] = 0.0
+    return np.stack(frames), calm
+
+
+def positions(count, rng, augment, end=None, first_end=0):
     """Which cached frames make a 16-frame window at 4 a second. In training,
-    a random start, a random speed and the odd dropped frame; otherwise the
-    window ending at end, as the phone sees it."""
+    a random start, a random speed and the odd dropped frame, the window
+    ending no earlier than first_end (the clip's own first frame, after its
+    history); otherwise the window ending at end, as the phone sees it."""
     step = p.CLIP_FPS / p.FPS
     if augment:
         step *= rng.uniform(*SPEEDS)
         span = step * (p.WINDOW - 1)
-        start = rng.uniform(0, max(count - 1 - span, 0))
+        lowest = max(min(first_end, count - 1) - span, 0)
+        start = rng.uniform(lowest, max(count - 1 - span, lowest))
         out = [min(int(round(start + k * step)), count - 1) for k in range(p.WINDOW)]
         for k in range(1, p.WINDOW):
             if rng.random() < DROP:
@@ -123,31 +165,38 @@ def dataset(clips, keys, scenes, manifest, size, batch, training, own_weight, tf
     counts = np.bincount([keys.index(c["label"]) for c in clips], minlength=len(keys)).astype(float)
     class_weight = np.where(counts > 0, len(clips) / (len(keys) * np.maximum(counts, 1)), 0.0)
 
+    earlier = p.earlier_clips(clips)
+
     def examples():
         order = rng.permutation(len(clips)) if training else range(len(clips))
         for i in order:
             clip = clips[i]
-            frames = cached_frames(clip)
-            if len(frames) == 0:
+            pieces, history = history_frames(clip, earlier[clip["clip"]])
+            own = len(pieces[-1])
+            if own == 0:
                 continue
+            count = history + own
             label = keys.index(clip["label"])
             scene = scenes.index(locations[clip["label"]]) if clip["label"] in locations else -1
             weight = class_weight[label] * (own_weight if clip["domain"] == "own" else 1.0)
-            # In training, one random window for every four seconds of clip.
-            ends = [None] * max(1, len(frames) // (p.CLIP_FPS * 4)) if training else (p.signal_frames(len(frames) // 2) or [0])
+            # In training, one random window for every four seconds of the
+            # clip, ending in the clip itself; the clips before it are history.
+            ends = ([None] * max(1, own // (p.CLIP_FPS * 4)) if training
+                    else p.labelled_ends(count // 2, (history + 1) // 2))
             for end in ends:
-                yield (np.asarray(frames[positions(len(frames), rng, training, end)]), label,
-                       0.0 if clip["label"] == "other" else 1.0, max(scene, 0), float(weight), float(scene >= 0))
+                frames, calm = gather(pieces, positions(count, rng, training, end, history))
+                yield (frames, label, 0.0 if clip["label"] == "other" else 1.0, max(scene, 0), float(weight),
+                       float(scene >= 0), calm)
 
     signature = (
         tf.TensorSpec((p.WINDOW, CACHE_SIDE, CACHE_SIDE, 3), tf.uint8), tf.TensorSpec((), tf.int32),
         tf.TensorSpec((), tf.float32), tf.TensorSpec((), tf.int32), tf.TensorSpec((), tf.float32),
-        tf.TensorSpec((), tf.float32),
+        tf.TensorSpec((), tf.float32), tf.TensorSpec((p.WINDOW,), tf.float32),
     )
 
-    def shape(frames, label, activity, scene, weight, scene_weight):
+    def shape(frames, label, activity, scene, weight, scene_weight, calm):
         frames = augment(frames, size, tf) if training else plain(frames, size, tf)
-        inputs = {"frames": frames, "energy": tf_energy(frames, tf)}
+        inputs = {"frames": frames, "energy": tf_energy(frames, tf) * calm[:, None]}
         targets = {"chore": tf.one_hot(label, len(keys)), "activity": activity[None], "scene": scene}
         weights = {"chore": weight, "activity": weight, "scene": scene_weight}
         return inputs, targets, weights
@@ -210,7 +259,12 @@ def scores(model, data, keys):
 
 
 def train_stage(name, model, train, val, epochs, keys, keras):
-    best, best_f1, history = model.get_weights(), -1.0, []
+    # The starting weights are scored first, so a stage that makes nothing
+    # better on validation hands on what it was given (epoch 0).
+    start = scores(model, val, keys)
+    best, best_f1 = model.get_weights(), start["macro_f1"] or 0
+    history = [{"epoch": 0, "loss": None, **{f"val_{k}": v for k, v in start.items()}}]
+    print(f"{name} epoch   0  (start)      validation macro-F1 {start['macro_f1']}")
     for epoch in range(1, epochs + 1):
         loss = model.fit(train, epochs=1, verbose=0).history["loss"][-1]
         result = scores(model, val, keys)
@@ -234,6 +288,11 @@ def main():
 
     import tensorflow as tf
     from tensorflow import keras
+
+    # On TensorFlow 2.21 (CPU), the second fit() stopped with AlreadyExistsError
+    # on a temporary variable the arithmetic optimiser adds when it rewrites
+    # the sum of the three losses. Without that one rewrite, fit() runs again.
+    tf.config.optimizer.set_experimental_options({"arithmetic_optimization": False})
 
     p.need_ffmpeg()
     stage1_path = p.WORK / "stage1.keras"

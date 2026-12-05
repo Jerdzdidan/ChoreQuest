@@ -64,6 +64,13 @@ GRID = 16      # movement energy is sampled on a 16 x 16 grid
 SMOOTHING = 3  # each signal is the mean of the last three outputs, as on the phone
 SHORT_SIDE = 256  # clips and cached frames are this tall (or wide), no more
 CLIP_COLUMNS = ["clip", "source", "household", "start", "end", "label", "domain"]
+# A public action is often shorter than one window: a throw into the bin takes
+# about three seconds, and a window over it alone would be its first frame
+# repeated a dozen times, which the phone never sees after a quest's first
+# seconds. So a clip's windows get this many frames of history from the end of
+# the clips before it of the same chore in the same home (with_history),
+# joined as 07 and 09 join them into sessions: a quest is minutes of one chore.
+HISTORY = WINDOW - 1
 
 # HomER v2 (DS-2, DS-3): Toloka's first-person household videos, CC BY 4.0.
 # Its metadata (the rows of its parquet file, signed video links included)
@@ -179,6 +186,43 @@ def signal_frames(count):
     """Which frames the phone runs the LSTM after: every FPS-th, about once a
     second, starting with the FPS-th."""
     return list(range(FPS - 1, count, FPS))
+
+
+def earlier_clips(clips):
+    """Each clip's path mapped to the clips before it in the list with the same
+    label in the same household, nearest first (a few at most). clips.csv keeps
+    a home's clips of one chore in the order they happened."""
+    earlier, seen = {}, {}
+    for clip in clips:
+        key = (clip["household"], clip["label"])
+        earlier[clip["clip"]] = seen.get(key, [])[-WINDOW:][::-1]
+        seen.setdefault(key, []).append(clip)
+    return earlier
+
+
+def with_history(arrays, earlier_arrays, frames=HISTORY):
+    """A clip's per-frame arrays (a tuple, all the same length) with up to
+    `frames` frames of history in front, from the ends of the clips before it
+    (earlier_arrays: their tuples, nearest first). Returns the joined tuple
+    and how many frames of history it starts with. Movement energy needs no
+    fixing at the joins: each clip's first frame already has none."""
+    pieces, have = [], 0
+    for previous in earlier_arrays:
+        if have >= frames:
+            break
+        take = min(frames - have, len(previous[0]))
+        if take:
+            pieces.insert(0, tuple(a[len(a) - take:] for a in previous))
+            have += take
+    if not pieces:
+        return tuple(arrays), 0
+    return tuple(np.concatenate([*(piece[i] for piece in pieces), a]) for i, a in enumerate(arrays)), have
+
+
+def labelled_ends(count, history=0):
+    """The signal frames, at FPS, whose window ends in the clip itself rather
+    than in the history in front of it; the last frame when none does."""
+    return [end for end in signal_frames(count) if end >= history] or [count - 1]
 
 
 class DoneGate:
@@ -441,7 +485,8 @@ def write_json(path, value):
 
 class FeatureWindows:
     """Every window the phone would see in a set of clips, from the saved
-    features: one ending at each signal frame (about once a second). Kept as
+    features: one ending at each signal frame (about once a second) of the
+    clip, with the clips before it as history (with_history). Kept as
     per-clip arrays plus an index, so the windows themselves are built a batch
     at a time instead of all at once."""
 
@@ -449,6 +494,7 @@ class FeatureWindows:
         locations = {c["key"]: c["location"] for c in manifest["chores"]}
         self.pooled, self.energy, self.index = [], [], []
         chore, activity, scene, domain = [], [], [], []
+        earlier, loaded = earlier_clips(clips), {}
         for clip in clips:
             path = feature_path(clip)
             if not path.exists():
@@ -457,10 +503,13 @@ class FeatureWindows:
                 pooled, energy = saved["pooled"], saved["energy"]
             if len(pooled) == 0:
                 continue
+            loaded[clip["clip"]] = (pooled, energy)
+            (pooled, energy), history = with_history(
+                (pooled, energy), [loaded[e["clip"]] for e in earlier[clip["clip"]] if e["clip"] in loaded])
             c = len(self.pooled)
             self.pooled.append(pooled)
             self.energy.append(energy)
-            ends = signal_frames(len(pooled)) or [len(pooled) - 1]
+            ends = labelled_ends(len(pooled), history)
             label = clip["label"]
             for end in ends:
                 self.index.append((c, end))
@@ -519,6 +568,15 @@ def sessions(clips, label, longest):
 
 def clip_seconds(clip):
     return float(clip["end"]) - float(clip["start"])
+
+
+def reachable(work_sessions, min_seconds):
+    """The work sessions in which a perfect detector could show Done: the
+    first signal comes about a second in, so a session needs min_seconds
+    and one more. A home's public clips of one chore can add up to less, and
+    a session Done could never appear in says nothing about the model, so
+    the Done-timing numbers (07, 09) leave it out and count it."""
+    return [s for s in work_sessions if sum(clip_seconds(c) for c in s) >= min_seconds + 1]
 
 
 def session_signals(parts, temporal):

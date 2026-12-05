@@ -1,6 +1,6 @@
 {
   "_about": "Written by ml/export_catalogue.py from ml/chore_manifest.json. Edit the manifest, not this file.",
-  "version": 2,
+  "version": 3,
   "categories": [
     {
       "key": "kitchen",
@@ -136,9 +136,9 @@
       "min_age": 8,
       "max_age": 10,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 6,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 4
     },
@@ -153,7 +153,7 @@
       "max_age": 10,
       "difficulty": "medium",
       "verification_mode": "lstm",
-      "model_class": 7,
+      "model_class": 6,
       "min_active_seconds": 45,
       "formerly": [],
       "default_points": 5
@@ -168,9 +168,9 @@
       "min_age": 6,
       "max_age": 10,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 8,
-      "min_active_seconds": 45,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 5
     },
@@ -184,9 +184,9 @@
       "min_age": 8,
       "max_age": 10,
       "difficulty": "hard",
-      "verification_mode": "lstm",
-      "model_class": 9,
-      "min_active_seconds": 60,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 7
     },
@@ -216,9 +216,9 @@
       "min_age": 6,
       "max_age": 10,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 10,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [
         "Wipe the windowsills"
       ],
@@ -235,7 +235,7 @@
       "max_age": 10,
       "difficulty": "hard",
       "verification_mode": "lstm",
-      "model_class": 11,
+      "model_class": 7,
       "min_active_seconds": 40,
       "formerly": [
         "Clean the bathroom sink"
@@ -252,9 +252,9 @@
       "min_age": 6,
       "max_age": 10,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 12,
-      "min_active_seconds": 40,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 5
     },
@@ -268,9 +268,9 @@
       "min_age": 4,
       "max_age": 7,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 13,
-      "min_active_seconds": 15,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 2
     },
@@ -284,9 +284,9 @@
       "min_age": 6,
       "max_age": 10,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 14,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [
         "Sort laundry"
       ],
@@ -302,9 +302,9 @@
       "min_age": 6,
       "max_age": 10,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 15,
-      "min_active_seconds": 40,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [
         "Fold the small clothes"
       ],
@@ -320,9 +320,9 @@
       "min_age": 8,
       "max_age": 10,
       "difficulty": "hard",
-      "verification_mode": "lstm",
-      "model_class": 16,
-      "min_active_seconds": 45,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 6
     },
@@ -336,9 +336,9 @@
       "min_age": 8,
       "max_age": 10,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 17,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 5
     },
@@ -368,9 +368,9 @@
       "min_age": 6,
       "max_age": 10,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 18,
-      "min_active_seconds": 20,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 3
     },
@@ -417,7 +417,7 @@
       "max_age": 6,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 19,
+      "model_class": 8,
       "min_active_seconds": 10,
       "formerly": [],
       "default_points": 1
@@ -432,9 +432,9 @@
       "min_age": 8,
       "max_age": 10,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 20,
-      "min_active_seconds": 20,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [
         "Take out the rubbish"
       ],

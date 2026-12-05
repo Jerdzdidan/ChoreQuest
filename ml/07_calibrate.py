@@ -18,11 +18,21 @@ phone prepares them, one signal about every second.
      Done for this chore. At most --idle-rate (5 percent).
    - work hits: of this chore's sessions, how many showed Done no later than
      --within seconds after a perfect detector could have (the chore's minimum
-     seconds of movement). The pair with the most hits among those under the
-     idle rate is chosen; a chore with no pair under it gets the strictest
-     pair, and is marked, as is one that still misses more than 10 percent
-     of real work: the plan asks for both at once.
+     seconds of movement). A session shorter than that minimum, which a
+     perfect detector could not finish either, is left out and counted
+     (pipeline.reachable): public clips are a few seconds each.
+   The pair with the most hits among those under the idle rate is chosen; a
+   chore with no pair under it gets the strictest pair, and is marked, as is
+   one that still misses more than 10 percent of real work: the plan asks for
+   both at once. A chore with fewer than --min-sessions work sessions (5), or
+   whose Done never appeared at any setting under the idle rate, is not tuned:
+   a pair picked from one or two sessions is noise, and the strictest pair
+   (the tie-break when nothing hits) would keep Done from ever appearing. It
+   keeps the defaults, and its rates are shown at the defaults.
    min_seconds stays as the catalogue sets it; gap_seconds as the defaults do.
+   Each run sets or clears min_probability and min_activity for every chore
+   it calibrates, so an earlier run's pair never lingers; any other setting
+   in a chore's entry is left alone.
 
 The expected idle false-trigger rate and work miss rate at the chosen
 thresholds are printed per chore, then written to backend/resources/
@@ -101,6 +111,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--idle-rate", type=float, default=0.05)
     parser.add_argument("--within", type=float, default=60.0)
+    parser.add_argument("--min-sessions", type=int, default=5, help="work sessions a chore needs to be tuned")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -124,12 +135,15 @@ def main():
         logits, activity, _ = lstm.predict(windows, verbose=0)
         return logits, activity[:, 0]
 
-    # 1. Temperature, on every validation window.
+    # 1. Temperature, on every validation window, with the clips before each
+    # as its history, as stage 1 trained.
     window_logits, window_labels = [], []
+    earlier = p.earlier_clips(val)
     for clip in val:
         if clip["clip"] in parts:
-            embeddings, energy = parts[clip["clip"]]
-            ends = p.signal_frames(len(embeddings)) or [len(embeddings) - 1]
+            (embeddings, energy), history = p.with_history(
+                parts[clip["clip"]], [parts[e["clip"]] for e in earlier[clip["clip"]] if e["clip"] in parts])
+            ends = p.labelled_ends(len(embeddings), history)
             logits, _ = raw(np.stack([p.window_at(embeddings, energy, e) for e in ends]))
             window_logits.append(logits)
             window_labels += [keys.index(clip["label"])] * len(ends)
@@ -148,18 +162,31 @@ def main():
 
     # 2. Thresholds, per chore.
     negative = [s for s in signals_of(p.sessions(val, "other", IDLE_SESSION)) if len(s[0])]
+    defaults = (float(config.get("defaults", {}).get("min_probability", 0.6)),
+                float(config.get("defaults", {}).get("min_activity", 0.3)))
     chosen, table = {}, []
     for target, key in enumerate(keys[:-1]):
         settings = p.thresholds_for(config, key, chores[key].get("min_active_seconds"))
         min_seconds, gap = settings["min_seconds"], settings["gap_seconds"]
-        positive = [s for s in signals_of(p.sessions(val, key, min_seconds + args.within + 30)) if len(s[0])]
+        work = p.sessions(val, key, min_seconds + args.within + 30)
+        long_enough = p.reachable(work, min_seconds)
+        short = [] if len(long_enough) == len(work) else [f"{len(work) - len(long_enough)} too short for Done left out"]
+        positive = [s for s in signals_of(long_enough) if len(s[0])]
         if not positive or not negative:
-            table.append((key, None, None, None, None, None, len(positive), len(negative), "no sessions: defaults kept"))
+            table.append((key, None, None, None, None, None, len(positive), len(negative),
+                          "; ".join(["no sessions: defaults kept", *short])))
             continue
         (probability, activity, idle, hit, median), safe = choose(
             target, positive, negative, min_seconds, gap, args.idle_rate, args.within)
-        chosen[key] = {"min_probability": probability, "min_activity": activity}
-        notes = [] if safe else [f"over {args.idle_rate:.0%} idle at every setting"]
+        if len(positive) < args.min_sessions or (safe and not hit):
+            why = (f"{len(positive)} work sessions, under {args.min_sessions}" if len(positive) < args.min_sessions
+                   else "Done never appeared under the idle rate")
+            probability, activity = defaults
+            idle, hit, median = rates(target, positive, negative, (probability, activity, min_seconds, gap), args.within)
+            notes = short + [f"{why}: defaults kept"]
+        else:
+            chosen[key] = {"min_probability": probability, "min_activity": activity}
+            notes = short + ([] if safe else [f"over {args.idle_rate:.0%} idle at every setting"])
         if hit is not None and hit < WORK_TARGET:
             notes.append(f"misses over {1 - WORK_TARGET:.0%} of real work")
         table.append((key, probability, activity, idle, hit, median, len(positive), len(negative), "; ".join(notes)))
@@ -179,7 +206,15 @@ def main():
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
     config["version"] = f"calibrated-{stamp}"
     config["model"]["temperature"] = temperature
-    config["chores"] = {**(config.get("chores") or {}), **chosen}
+    entries = dict(config.get("chores") or {})
+    for key in keys[:-1]:
+        entry = {k: v for k, v in (entries.get(key) or {}).items() if k not in ("min_probability", "min_activity")}
+        entry.update(chosen.get(key, {}))
+        if entry:
+            entries[key] = entry
+        else:
+            entries.pop(key, None)
+    config["chores"] = entries
     p.write_json(p.MODEL_CONFIG, config)
     p.write_json(p.WORK / "calibration.json", {
         "model": name, "temperature": temperature, "version": config["version"],

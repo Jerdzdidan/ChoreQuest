@@ -1,0 +1,147 @@
+{
+  "best_val_macro_f1": 0.4394,
+  "epochs": [
+    {
+      "epoch": 1,
+      "loss": 2.7035,
+      "val_macro_f1": 0.3534
+    },
+    {
+      "epoch": 2,
+      "loss": 1.779,
+      "val_macro_f1": 0.3881
+    },
+    {
+      "epoch": 3,
+      "loss": 1.3501,
+      "val_macro_f1": 0.4167
+    },
+    {
+      "epoch": 4,
+      "loss": 1.1342,
+      "val_macro_f1": 0.4242
+    },
+    {
+      "epoch": 5,
+      "loss": 0.9955,
+      "val_macro_f1": 0.4031
+    },
+    {
+      "epoch": 6,
+      "loss": 0.884,
+      "val_macro_f1": 0.4394
+    },
+    {
+      "epoch": 7,
+      "loss": 0.8115,
+      "val_macro_f1": 0.4195
+    },
+    {
+      "epoch": 8,
+      "loss": 0.7733,
+      "val_macro_f1": 0.4018
+    },
+    {
+      "epoch": 9,
+      "loss": 0.7217,
+      "val_macro_f1": 0.3971
+    },
+    {
+      "epoch": 10,
+      "loss": 0.6932,
+      "val_macro_f1": 0.438
+    },
+    {
+      "epoch": 11,
+      "loss": 0.6595,
+      "val_macro_f1": 0.3917
+    },
+    {
+      "epoch": 12,
+      "loss": 0.6406,
+      "val_macro_f1": 0.4031
+    },
+    {
+      "epoch": 13,
+      "loss": 0.6374,
+      "val_macro_f1": 0.4188
+    },
+    {
+      "epoch": 14,
+      "loss": 0.6167,
+      "val_macro_f1": 0.41
+    }
+  ],
+  "per_chore": [
+    {
+      "chore": "wash_the_dishes",
+      "precision": 0.6302,
+      "recall": 0.7873,
+      "f1": 0.7001,
+      "windows": 630
+    },
+    {
+      "chore": "dry_the_dishes",
+      "precision": 0.482,
+      "recall": 0.4323,
+      "f1": 0.4558,
+      "windows": 155
+    },
+    {
+      "chore": "put_away_the_dishes",
+      "precision": 0.1458,
+      "recall": 0.2917,
+      "f1": 0.1944,
+      "windows": 24
+    },
+    {
+      "chore": "set_the_table",
+      "precision": 0.431,
+      "recall": 0.5319,
+      "f1": 0.4762,
+      "windows": 47
+    },
+    {
+      "chore": "clear_and_wipe_the_table",
+      "precision": 0.3546,
+      "recall": 0.5346,
+      "f1": 0.4264,
+      "windows": 260
+    },
+    {
+      "chore": "put_away_the_groceries",
+      "precision": 0.1111,
+      "recall": 0.1,
+      "f1": 0.1053,
+      "windows": 20
+    },
+    {
+      "chore": "prepare_a_simple_snack",
+      "precision": 0.5208,
+      "recall": 0.431,
+      "f1": 0.4717,
+      "windows": 58
+    },
+    {
+      "chore": "clean_the_sink",
+      "precision": 0.4198,
+      "recall": 0.3254,
+      "f1": 0.3667,
+      "windows": 169
+    },
+    {
+      "chore": "throw_rubbish_in_the_bin",
+      "precision": 0.3191,
+      "recall": 0.4255,
+      "f1": 0.3647,
+      "windows": 141
+    },
+    {
+      "chore": "other",
+      "precision": 0.9255,
+      "recall": 0.7569,
+      "f1": 0.8327,
+      "windows": 1674
+    }
+  ]
+}

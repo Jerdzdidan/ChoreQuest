@@ -1,0 +1,49 @@
+{
+  "version": "calibrated-20261205-1212",
+  "trained_model": "stage1",
+  "input_size": 192,
+  "frames_per_second": 4,
+  "window": 16,
+  "embedding": 256,
+  "classes": [
+    "wash_the_dishes",
+    "dry_the_dishes",
+    "put_away_the_dishes",
+    "set_the_table",
+    "clear_and_wipe_the_table",
+    "put_away_the_groceries",
+    "prepare_a_simple_snack",
+    "clean_the_sink",
+    "throw_rubbish_in_the_bin",
+    "other"
+  ],
+  "other_class": 9,
+  "scenes": [
+    "bedroom",
+    "kitchen",
+    "other",
+    "outdoor",
+    "study"
+  ],
+  "outputs": {
+    "chore": [
+      0,
+      10
+    ],
+    "activity": 10,
+    "scene": [
+      11,
+      16
+    ]
+  },
+  "temperature": 1.08,
+  "movement_energy_grid": 16,
+  "backbone_cosine": 0.9844,
+  "backbone_float_layers": [
+    "backbone_1/mobilenetv2_1.00_192_1/expanded_conv_depthwise_relu_1/Relu6",
+    "backbone_1/mobilenetv2_1.00_192_1/block_2_depthwise_relu_1/Relu6",
+    "backbone_1/mobilenetv2_1.00_192_1/out_relu_1/Relu6",
+    "backbone_1/mobilenetv2_1.00_192_1/block_1_depthwise_relu_1/Relu6"
+  ],
+  "converted_at": "2026-12-05T12:30:27"
+}

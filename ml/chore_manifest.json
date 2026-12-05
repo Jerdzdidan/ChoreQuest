@@ -1,10 +1,13 @@
 {
-  "version": 2,
+  "version": 3,
   "_about": "The single source of truth for which chores exist (the app's catalogue) and which classes the model learns. ml/check_manifest.py enforces that every movement-checked chore maps to a class in a first-person dataset the team can train from; a chore with none is checked by a parent (manual). ml/export_catalogue.py writes the catalogue the server seeds from. model_class numbers the lstm chores; other_class is the extra 'not doing the chore' class.",
   "datasets": {
     "epic_kitchens_100": {
       "name": "EPIC-KITCHENS-100",
       "licence": "CC BY-NC 4.0",
+      "attribution": "EPIC-KITCHENS-100 by Damen et al. (University of Bristol), CC BY-NC 4.0",
+      "source": "https://epic-kitchens.github.io (videos: data.bris.ac.uk; labels: github.com/epic-kitchens/epic-kitchens-100-annotations)",
+      "citation": "@article{damen2022rescaling, title={Rescaling Egocentric Vision: Collection, Pipeline and Challenges for EPIC-KITCHENS-100}, author={Damen, Dima and Doughty, Hazel and Farinella, Giovanni Maria and Furnari, Antonino and Kazakos, Evangelos and Ma, Jian and Moltisanti, Davide and Munro, Jonathan and Perrett, Toby and Price, Will and Wray, Michael}, journal={International Journal of Computer Vision}, volume={130}, pages={33--55}, year={2022}}",
       "view": "first-person (head-mounted)",
       "label_files": "EPIC_100_verb_classes.csv, EPIC_100_noun_classes.csv"
     },
@@ -28,7 +31,13 @@
     {"key": "rubbish", "name": "Rubbish"},
     {"key": "study", "name": "Study"}
   ],
-  "other_class": 21,
+  "other_class": 9,
+  "_other_sources": "Where the 'other' class (not doing any chore) comes from, without hand labelling. EPIC actions that are no chore here: food work a child's snack would not need (cut, peel, cook, ...), eating, looking, and washing or drying hands, the hard case next to washing dishes. A row a chore also claims is left out, as for chores. And whole HomER videos from its four categories that hold no chore, minus any whose description uses a chore's words: clips_per_video stretches of clip_seconds, spaced evenly, from up to videos videos taken in turn from each category.",
+  "other_sources": [
+    {"dataset": "epic_kitchens_100", "verbs": ["cut", "peel", "cook", "knead", "grate", "eat", "drink", "look", "check", "smell", "search", "wait"], "nouns": []},
+    {"dataset": "epic_kitchens_100", "verbs": ["wash", "dry"], "nouns": ["hand"]},
+    {"dataset": "homer_v2", "category_codes": ["repair_assembly", "craft_hobby_fine_manipulation", "personal_care_bathroom", "desk_office_tasks"], "videos": 100, "clips_per_video": 3, "clip_seconds": 20}
+  ],
   "chores": [
     {
       "key": "wash_the_dishes",
@@ -47,7 +56,8 @@
       "evidence": "strong",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["wash"], "nouns": ["plate", "bowl", "glass", "cup", "pan", "sponge", "sink"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["wash", "scrub"], "nouns": ["plate", "bowl", "glass", "cup", "pan", "pot", "lid", "spoon", "fork", "cutlery", "colander", "board:chopping"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["rack:drying"]},
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["dishes", "washing up", "wash plates"]},
         {"dataset": "homer_v2", "category": "Food Preparation", "describe": ["dishes", "washing up"]}
       ]
@@ -69,7 +79,7 @@
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["dry"], "nouns": ["rack:drying", "towel", "plate", "cup"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["dry"], "nouns": ["plate", "bowl", "glass", "cup", "pan", "pot", "lid", "spoon", "fork", "cutlery", "colander", "board:chopping"]},
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["dry dishes", "drying dishes", "tea towel"]}
       ]
     },
@@ -90,7 +100,7 @@
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["plate", "bowl", "cup", "glass", "cupboard", "drawer"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["cupboard", "drawer", "shelf"]},
         {"dataset": "homer_v2", "category": "Home Organization", "describe": ["put away dishes", "cupboard", "plates away"]}
       ]
     },
@@ -111,7 +121,7 @@
       "evidence": "strong",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["plate", "glass", "cutlery", "top"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["cutlery", "napkin", "mat"]},
         {"dataset": "homer_v2", "category": "Dining Table Tasks", "describe": ["set the table", "setting the table", "cutlery", "plates"]}
       ]
     },
@@ -132,7 +142,7 @@
       "evidence": "medium",
       "formerly": ["Clear the table"],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["take", "put", "wash"], "nouns": ["plate", "bowl", "cup", "top", "cloth", "sponge"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["wash", "scrub"], "nouns": ["top"]},
         {"dataset": "homer_v2", "category": "Dining Table Tasks", "describe": ["clear the table", "clearing", "wipe the table", "wiping"]}
       ]
     },
@@ -153,7 +163,7 @@
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["put", "take"], "nouns": ["bag", "fridge", "cupboard"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["fridge", "freezer"]},
         {"dataset": "homer_v2", "category": "Home Organization", "describe": ["groceries", "shopping", "fridge", "pantry"]}
       ]
     },
@@ -168,9 +178,10 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 6,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 15 clips from 7 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 30.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "medium",
       "formerly": [],
       "sources": [
@@ -190,7 +201,7 @@
       "points": 5,
       "difficulty": "medium",
       "verification_mode": "lstm",
-      "model_class": 7,
+      "model_class": 6,
       "min_active_seconds": 45,
       "evidence": "medium",
       "formerly": [],
@@ -210,13 +221,14 @@
       "max_age": 10,
       "points": 5,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 8,
-      "min_active_seconds": 45,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 24 clips from 3 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (4 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 45.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "strong",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["brush"], "nouns": ["floor", "broom", "dustpan"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["brush"], "nouns": ["floor", "pan:dust"]},
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["sweep", "sweeping", "broom", "dustpan"]}
       ]
     },
@@ -231,13 +243,14 @@
       "max_age": 10,
       "points": 7,
       "difficulty": "hard",
-      "verification_mode": "lstm",
-      "model_class": 9,
-      "min_active_seconds": 60,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 14 clips from 8 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 60.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "strong",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["mop", "wash"], "nouns": ["floor"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["wash"], "nouns": ["floor"]},
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["mop", "mopping"]}
       ]
     },
@@ -259,7 +272,7 @@
       "_why_manual": "Only an EPIC noun-verb pair exists: a parent checks it until HomER labelling or the team's own recordings (M10) give it enough clips.",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["hoover"], "nouns": ["floor"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["wash"], "nouns": ["hoover"]},
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["vacuum", "vacuuming", "hoover"]}
       ]
     },
@@ -274,9 +287,10 @@
       "max_age": 10,
       "points": 3,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 10,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 0 clips from 0 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (6 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 30.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "strong",
       "formerly": ["Wipe the windowsills"],
       "sources": [
@@ -296,12 +310,12 @@
       "points": 6,
       "difficulty": "hard",
       "verification_mode": "lstm",
-      "model_class": 11,
+      "model_class": 7,
       "min_active_seconds": 40,
       "evidence": "medium",
       "formerly": ["Clean the bathroom sink"],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["scrub", "wash"], "nouns": ["sink", "sponge"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["scrub", "wash"], "nouns": ["sink"]},
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["sink", "basin", "scrub"]}
       ]
     },
@@ -316,9 +330,10 @@
       "max_age": 10,
       "points": 5,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 12,
-      "min_active_seconds": 40,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 1 clips from 1 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 40.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "strong",
       "formerly": [],
       "sources": [
@@ -337,13 +352,14 @@
       "max_age": 7,
       "points": 2,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 13,
-      "min_active_seconds": 15,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 1 clips from 1 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (0 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 15.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["clothes", "basket"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["basket"]},
         {"dataset": "homer_v2", "category": "Laundry & Garment Care", "describe": ["hamper", "laundry basket", "dirty clothes"]}
       ]
     },
@@ -358,9 +374,10 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 14,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 0 clips from 0 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (7 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 30.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "medium",
       "formerly": ["Sort laundry"],
       "sources": [
@@ -379,9 +396,10 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 15,
-      "min_active_seconds": 40,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 15 clips from 4 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (41 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 40.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "strong",
       "formerly": ["Fold the small clothes"],
       "sources": [
@@ -400,13 +418,14 @@
       "max_age": 10,
       "points": 6,
       "difficulty": "hard",
-      "verification_mode": "lstm",
-      "model_class": 16,
-      "min_active_seconds": 45,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 26 clips from 2 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 45.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["hang"], "nouns": ["clothes", "airer", "clip"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["hang"], "nouns": ["clothes", "airer", "towel"]},
         {"dataset": "homer_v2", "category": "Laundry & Garment Care", "describe": ["hang", "hanging", "clothesline", "drying rack", "pegs"]}
       ]
     },
@@ -421,13 +440,14 @@
       "max_age": 10,
       "points": 5,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 17,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 8 clips from 3 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (8 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 30.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["clothes", "drawer", "cupboard", "shelf"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["clothes"]},
         {"dataset": "homer_v2", "category": "Laundry & Garment Care", "describe": ["wardrobe", "closet", "drawer", "put away clothes"]},
         {"dataset": "homer_v2", "category": "Home Organization", "describe": ["wardrobe", "closet", "drawer"]}
       ]
@@ -464,13 +484,13 @@
       "max_age": 10,
       "points": 3,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 18,
-      "min_active_seconds": 20,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 0 clips from 0 homes, under the floor of 20 clips from at least 6 homes (no split could test it). EPIC's verb 'water' means wetting something, not watering plants, so it is no source. A parent checks it until the team's HomER labels (51 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 20.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "strong",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["water"], "nouns": []},
         {"dataset": "homer_v2", "category": "Indoor Plant Activities", "describe": ["water", "watering", "plants"]}
       ]
     },
@@ -524,12 +544,12 @@
       "points": 1,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 19,
+      "model_class": 8,
       "min_active_seconds": 10,
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["throw"], "nouns": ["rubbish", "bin"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["throw"], "nouns": ["rubbish", "bin", "bag", "package", "skin"]},
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["trash", "rubbish", "garbage", "bin"]}
       ]
     },
@@ -544,13 +564,14 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 20,
-      "min_active_seconds": 20,
+      "verification_mode": "manual",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 8 clips from 4 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 20.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "medium",
       "formerly": ["Take out the rubbish"],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["empty"], "nouns": ["bin", "bag"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["empty"], "nouns": ["bin"]},
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["trash", "rubbish", "garbage", "bin bag", "take out"]}
       ]
     },

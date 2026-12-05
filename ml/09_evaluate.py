@@ -22,7 +22,9 @@ public ones only if you have none yet, and the file says so)
                                 often Done appears during idle or play, how
                                 often it fails to appear in real work (not
                                 within --within seconds of the chore's
-                                minimum), median seconds until Done
+                                minimum), median seconds until Done; work
+                                sessions shorter than the minimum, which no
+                                detector could finish, are counted apart
 
 Do parents agree? (only with --submissions: the 30 tester families' sessions,
 exported from the server's database)
@@ -115,7 +117,9 @@ def done_timing(test, parts, temporal, keys, chores, config, within):
     rows = []
     for target, key in enumerate(keys[:-1]):
         t = p.thresholds_for(config, key, chores[key].get("min_active_seconds"))
-        work = [s for s in arrays(p.sessions(clips, key, t["min_seconds"] + within + 30)) if len(s[0])]
+        grouped = p.sessions(clips, key, t["min_seconds"] + within + 30)
+        long_enough = p.reachable(grouped, t["min_seconds"])
+        work = [s for s in arrays(long_enough) if len(s[0])]
 
         def done(session):
             times, probabilities, activity = session
@@ -128,11 +132,12 @@ def done_timing(test, parts, temporal, keys, chores, config, within):
         finished = [x for x in times if x is not None]
         rows.append((key, t["min_probability"], t["min_activity"], t["min_seconds"], len(idle),
                      round(100 * false / len(idle), 1) if idle else "", len(work),
+                     len(grouped) - len(long_enough),
                      round(100 * missed / len(work), 1) if work else "",
                      round(float(np.median(finished)), 1) if finished else ""))
     write_csv("done_timing.csv", ["chore", "min_probability", "min_activity", "min_seconds", "idle_sessions",
-                                  "idle_false_trigger_pct", "work_sessions", "work_miss_pct",
-                                  "median_seconds_to_done"], rows)
+                                  "idle_false_trigger_pct", "work_sessions", "work_sessions_too_short",
+                                  "work_miss_pct", "median_seconds_to_done"], rows)
     return note
 
 
@@ -203,13 +208,17 @@ def main():
     p.need_ffmpeg()
     test = p.clips_in("test")
     parts, truth, probabilities, domains = {}, [], [], []
+    earlier = p.earlier_clips(test)
     for clip in test:
         frames = p.clip_frames(clip, card["input_size"])
         if not len(frames):
             continue
-        embeddings, energy = backbone(frames), p.energies(frames)
-        parts[clip["clip"]] = (embeddings, energy)
-        ends = p.signal_frames(len(frames)) or [len(frames) - 1]
+        parts[clip["clip"]] = (backbone(frames), p.energies(frames))
+        # The clips before it of the same chore in the same home as history,
+        # as in training (pipeline.with_history).
+        (embeddings, energy), history = p.with_history(
+            parts[clip["clip"]], [parts[e["clip"]] for e in earlier[clip["clip"]] if e["clip"] in parts])
+        ends = p.labelled_ends(len(embeddings), history)
         chore, _ = temporal(np.stack([p.window_at(embeddings, energy, e) for e in ends]))
         probabilities.append(chore)
         truth += [keys.index(clip["label"])] * len(ends)

@@ -1,0 +1,11 @@
+chore,precision,recall,f1,windows
+wash_the_dishes,0.6042,0.8217,0.6964,314
+dry_the_dishes,0.1214,0.3036,0.1735,56
+put_away_the_dishes,0.0,0.0,0.0,9
+set_the_table,0.1983,0.3692,0.2581,65
+clear_and_wipe_the_table,0.6694,0.8781,0.7597,648
+put_away_the_groceries,0.4444,0.1143,0.1818,35
+prepare_a_simple_snack,0.2,0.5833,0.2979,36
+clean_the_sink,0.8152,0.3876,0.5254,387
+throw_rubbish_in_the_bin,0.5763,0.3238,0.4146,210
+other,0.8723,0.7096,0.7826,1319

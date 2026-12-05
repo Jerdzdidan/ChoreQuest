@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 /// gives it.
 const homerAttribution = 'HomER v2 by Toloka, CC BY 4.0';
 
+/// The attribution EPIC-KITCHENS-100's licence asks for, as
+/// ml/chore_manifest.json gives it.
+const epicAttribution = 'EPIC-KITCHENS-100 by Damen et al. (University of Bristol), CC BY-NC 4.0';
+
 /// Every artist named in the credits of the LPC character pieces the app
 /// uses (tools/art/lpc/sheet_definitions), as the generator lists them.
 const _lpcCharacterArtists = 'Ahmad3366, Benjamin K. Smith (BenCreating), '
@@ -124,15 +128,30 @@ class CreditsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
+          // Phase 6: CC BY-NC 4.0 asks for the name and the licence, and
+          // allows non-commercial use only.
+          _Source(
+            title: 'EPIC-KITCHENS-100',
+            licence: 'CC BY-NC 4.0 — the authors must be named; not for sale',
+            url: 'epic-kitchens.github.io',
+            note: 'Videos of people working in their own kitchens, filmed from '
+                'their own point of view, with every action already marked. The '
+                'parts that show a kitchen chore, and some that show other '
+                'kitchen work, were cut into short clips for the model to learn '
+                'from. No video is inside the app.',
+            items: const [epicAttribution],
+          ),
+          const SizedBox(height: 20),
           // DS-6: CC BY 4.0 asks for the name, the licence and what was changed.
           _Source(
             title: 'HomER v2',
             licence: 'CC BY 4.0 — Toloka must be named',
             url: 'huggingface.co/datasets/toloka/homer-v2',
             note: 'Videos of people doing jobs at home, filmed from their own '
-                'point of view. The ChoreQuest team marked where each chore '
-                'happens and cut those parts into short clips for the model to '
-                'learn from. No video is inside the app.',
+                'point of view. Short stretches of its repair, craft, desk and '
+                'bathroom videos were cut into clips, so the model learns what '
+                'someone who is not doing a chore looks like. No video is '
+                'inside the app.',
             items: const [homerAttribution],
           ),
         ],

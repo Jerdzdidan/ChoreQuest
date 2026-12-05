@@ -149,10 +149,12 @@ def representative_frames(per_class, size, rng):
 
 
 def validation_windows(size, keys, limit, rng):
-    """Up to limit validation clips: their prepared frames, the frames the
-    phone would make a signal after, and the label, so the full model and
+    """Up to limit validation clips: their prepared frames and movement energy,
+    with the clips before them as history (pipeline.with_history), the frames
+    the phone would make a signal after, and the label, so the full model and
     the two files see the same pictures."""
     clips = p.clips_in("val")
+    earlier = p.earlier_clips(clips)
     out = []
     for i in rng.permutation(len(clips)):
         if len(out) >= limit:
@@ -160,8 +162,15 @@ def validation_windows(size, keys, limit, rng):
         frames = p.clip_frames(clips[i], size)
         if len(frames) == 0:
             continue
-        ends = p.signal_frames(len(frames)) or [len(frames) - 1]
-        out.append((frames, ends, keys.index(clips[i]["label"])))
+        before = []
+        for clip in earlier[clips[i]["clip"]]:
+            if sum(len(b[0]) for b in before) >= p.HISTORY:
+                break
+            previous = p.clip_frames(clip, size)
+            if len(previous):
+                before.append((previous, p.energies(previous)))
+        (frames, energy), history = p.with_history((frames, p.energies(frames)), before)
+        out.append((frames, energy, p.labelled_ends(len(frames), history), keys.index(clips[i]["label"])))
     return out
 
 
@@ -244,10 +253,9 @@ def main():
     layout = p.output_layout(keys, scenes)
     if not args.dummy:
         right_full = right_lite = total = 0
-        for frames, ends, label in validation_windows(size, keys, args.check_clips, rng):
+        for frames, energy, ends, label in validation_windows(size, keys, args.check_clips, rng):
             full = backbone.predict(frames, verbose=0)
             lite = lite_backbone(frames)
-            energy = p.energies(frames)
             for end in ends:
                 a = temporal.predict(p.window_at(full, energy, end)[None], verbose=0)[0]
                 b = lite_temporal(p.window_at(lite, energy, end)[None])[0]

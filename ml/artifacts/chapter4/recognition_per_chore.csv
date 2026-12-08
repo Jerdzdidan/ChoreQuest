@@ -1,11 +1,7 @@
 chore,precision,recall,f1,windows
-wash_the_dishes,0.6042,0.8217,0.6964,314
-dry_the_dishes,0.1214,0.3036,0.1735,56
-put_away_the_dishes,0.0,0.0,0.0,9
-set_the_table,0.1983,0.3692,0.2581,65
-clear_and_wipe_the_table,0.6694,0.8781,0.7597,648
-put_away_the_groceries,0.4444,0.1143,0.1818,35
-prepare_a_simple_snack,0.2,0.5833,0.2979,36
-clean_the_sink,0.8152,0.3876,0.5254,387
-throw_rubbish_in_the_bin,0.5763,0.3238,0.4146,210
-other,0.8723,0.7096,0.7826,1319
+wash_the_dishes,0.6457,0.8822,0.7456,314
+clear_and_wipe_the_table,0.6774,0.6481,0.6625,648
+put_away_the_groceries,0.7,0.2,0.3111,35
+clean_the_sink,0.8783,0.522,0.6548,387
+throw_rubbish_in_the_bin,0.3091,0.4857,0.3778,210
+other,0.8885,0.8772,0.8829,1963

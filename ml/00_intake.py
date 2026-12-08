@@ -20,14 +20,29 @@ what the team watches and labels (10_label_homer.py). A video is 146 MB to
 1 GB, so nothing is downloaded here: labelling streams it, and
 02_extract_clips.py downloads only the labelled ones, one at a time, cuts
 them and deletes the original.
+
+    python ml/00_intake.py --charades-ego   # Charades-Ego, for "other"
+
+Charades-Ego (AI2, licence for non-commercial use: academic research only, the
+videos never passed on, the licence kept with anything shipped) gives "other"
+clips of people at home not doing a chore: reading, a phone or laptop, sitting,
+walking about. Its annotations (2.4 MB) go to data/raw/charades_ego/, and its
+480p videos come as one 11.4 GB tar, streamed: only the first-person videos
+(about half) are written, to data/raw/charades_ego/videos/, and a video already
+there is not written again. Nothing else is needed after a broken stream but
+running this again.
 """
 import argparse
 import datetime
+import io
 import json
 import re
+import tarfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
+from pathlib import PurePosixPath
 
 import pipeline as p
 
@@ -88,10 +103,55 @@ def shortlist(rows, manifest):
     return out
 
 
+def fetch_charades_ego(opener=urllib.request.urlopen):
+    """Charades-Ego's annotations and its first-person videos (see above).
+    Files are written by their own base name only, never by a path from the
+    archive."""
+    p.CHARADES_EGO_VIDEOS.mkdir(parents=True, exist_ok=True)
+    if not all((p.CHARADES_EGO / name).exists() for name in p.CHARADES_EGO_CSVS):
+        with opener(p.CHARADES_EGO_LABELS_URL, timeout=120) as response:
+            archive = zipfile.ZipFile(io.BytesIO(response.read()))
+        for info in archive.infolist():
+            name = PurePosixPath(info.filename).name
+            if name.endswith((".csv", ".txt")):
+                (p.CHARADES_EGO / name).write_bytes(archive.read(info))
+        print(f"Saved Charades-Ego's annotations and licence to {p.CHARADES_EGO.relative_to(p.ML)}.")
+
+    kept = skipped = seen = 0
+    started = time.time()
+    with opener(p.CHARADES_EGO_VIDEOS_URL, timeout=300) as response:
+        with tarfile.open(fileobj=response, mode="r|") as archive:
+            for member in archive:
+                name = PurePosixPath(member.name).name
+                if not member.isfile() or not name.endswith("EGO.mp4"):
+                    continue
+                seen += 1
+                target = p.CHARADES_EGO_VIDEOS / name
+                if target.exists() and target.stat().st_size == member.size:
+                    skipped += 1
+                    continue
+                part = target.with_suffix(".part")
+                with archive.extractfile(member) as source, open(part, "wb") as out:
+                    while chunk := source.read(1 << 20):
+                        out.write(chunk)
+                part.replace(target)
+                kept += 1
+                if seen % 250 == 0:
+                    print(f"  {seen} first-person videos so far ({time.time() - started:.0f} s)", flush=True)
+    print(f"Charades-Ego: {seen} first-person videos, {kept} written, {skipped} already there, "
+          f"in {p.CHARADES_EGO_VIDEOS.relative_to(p.ML)}.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--offline", action="store_true", help="shortlist again from data/homer_v2/videos.json")
+    parser.add_argument("--charades-ego", action="store_true",
+                        help="fetch Charades-Ego's annotations and first-person videos (11.4 GB streamed), nothing else")
     args = parser.parse_args()
+
+    if args.charades_ego:
+        fetch_charades_ego()
+        return
 
     manifest = p.load_manifest()
     if args.offline:

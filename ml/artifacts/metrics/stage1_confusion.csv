@@ -1,11 +1,7 @@
-true \ predicted,wash_the_dishes,dry_the_dishes,put_away_the_dishes,set_the_table,clear_and_wipe_the_table,put_away_the_groceries,prepare_a_simple_snack,clean_the_sink,throw_rubbish_in_the_bin,other
-wash_the_dishes,496,1,1,5,65,2,0,31,1,28
-dry_the_dishes,34,67,6,7,18,1,2,1,3,16
-put_away_the_dishes,2,1,7,1,0,0,0,0,6,7
-set_the_table,1,14,4,25,1,1,0,1,0,0
-clear_and_wipe_the_table,21,4,26,7,139,1,0,22,4,36
-put_away_the_groceries,0,0,2,3,10,2,0,0,3,0
-prepare_a_simple_snack,17,2,0,0,2,0,25,0,12,0
-clean_the_sink,70,5,0,0,35,0,0,55,3,1
-throw_rubbish_in_the_bin,9,13,1,3,33,5,3,0,60,14
-other,137,32,1,7,89,6,18,21,96,1267
+true \ predicted,wash_the_dishes,clear_and_wipe_the_table,put_away_the_groceries,clean_the_sink,throw_rubbish_in_the_bin,other
+wash_the_dishes,505,3,0,19,36,67
+clear_and_wipe_the_table,22,109,1,35,23,70
+put_away_the_groceries,0,7,7,0,5,1
+clean_the_sink,52,7,0,97,10,3
+throw_rubbish_in_the_bin,5,18,6,2,82,28
+other,106,61,8,21,120,2055

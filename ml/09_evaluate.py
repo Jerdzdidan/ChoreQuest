@@ -7,13 +7,20 @@ temporal.tflite, from 08) over the held-out households (the test split), the
 way the phone runs them, and writes CSV files to artifacts/chapter4/:
 
 Does it recognise the chore? (every test window; also for your own clips and
-the public ones apart)
+the public ones apart, each source apart, and all but Charades-Ego, which
+is the test set from before Charades-Ego was added)
     recognition_summary.csv     windows, top-1 accuracy, macro-F1, calibration
                                 error (ECE, 15 bins)
     recognition_per_chore.csv   precision, recall, F1 and windows per chore
     confusion_matrix.csv        rows: true chore, columns: predicted
     calibration_bins.csv        confidence against accuracy, for the
                                 reliability diagram
+
+Does it know the room? (the windows whose clip has a room: pipeline.clip_scene)
+    scene_accuracy.csv          per room: windows and how many the scene head
+                                put in it; then all of them, and kitchen or
+                                not, which is what a chore's rooms switch in
+                                the model config would ask
 
 Does Done appear at the right time? (your own clips: the in-domain ones; the
 public ones only if you have none yet, and the file says so)
@@ -78,14 +85,19 @@ def calibration_error(confidence, right):
     return float(error), rows
 
 
-def recognition(truth, probabilities, keys, domains):
+def recognition(truth, probabilities, keys, domains, sources=None):
     from sklearn.metrics import confusion_matrix, f1_score, precision_recall_fscore_support
 
     guess = probabilities.argmax(axis=1)
     confidence = probabilities.max(axis=1)
+    subsets = {"all": np.ones(len(truth), bool), "own": domains == "own", "public": domains == "public"}
+    if sources is not None:
+        for source in sorted(set(sources)):
+            subsets[source] = sources == source
+        if "charades_ego" in subsets:
+            subsets["all_but_charades_ego"] = sources != "charades_ego"
     summary = []
-    for subset in ("all", "own", "public"):
-        pick = np.ones(len(truth), bool) if subset == "all" else domains == subset
+    for subset, pick in subsets.items():
         if not pick.any():
             continue
         ece, _ = calibration_error(confidence[pick], (guess[pick] == truth[pick]).astype(float))
@@ -103,6 +115,26 @@ def recognition(truth, probabilities, keys, domains):
     _, bins = calibration_error(confidence, (guess == truth).astype(float))
     write_csv("calibration_bins.csv", ["confidence_from", "confidence_to", "windows", "mean_confidence", "accuracy"], bins)
     return summary
+
+
+def scene_accuracy(truth, guess, scenes):
+    """The scene head on the windows whose clip has a room (truth >= 0)."""
+    known = truth >= 0
+    rows = []
+    for i, room in enumerate(scenes):
+        pick = truth == i
+        if pick.any():
+            rows.append((room, int(pick.sum()), int((guess[pick] == i).sum()),
+                         round(float(np.mean(guess[pick] == i)), 4)))
+    if known.any():
+        rows.append(("all", int(known.sum()), int((guess[known] == truth[known]).sum()),
+                     round(float(np.mean(guess[known] == truth[known])), 4)))
+        if "kitchen" in scenes:
+            k = scenes.index("kitchen")
+            same = (guess[known] == k) == (truth[known] == k)
+            rows.append(("kitchen_or_not", int(known.sum()), int(same.sum()), round(float(np.mean(same)), 4)))
+    write_csv("scene_accuracy.csv", ["room", "windows", "guessed_right", "accuracy"], rows)
+    return rows
 
 
 def done_timing(test, parts, temporal, keys, chores, config, within):
@@ -202,6 +234,8 @@ def main():
     lite_temporal = p.Lite((folder / "temporal.tflite").read_bytes())
     lo, hi = card["outputs"]["chore"]
     activity_at = card["outputs"]["activity"]
+    scenes = card["scenes"]
+    scene_lo, scene_hi = card["outputs"].get("scene", [activity_at + 1, activity_at + 1 + len(scenes)])
 
     def temporal(windows):
         out = lite_temporal(windows)
@@ -209,7 +243,7 @@ def main():
 
     p.need_ffmpeg()
     test = p.clips_in("test")
-    parts, truth, probabilities, domains = {}, [], [], []
+    parts, truth, probabilities, domains, sources, rooms, room_guess = {}, [], [], [], [], [], []
     earlier = p.earlier_clips(test)
     for clip in test:
         frames = p.clip_frames(clip, card["input_size"])
@@ -221,18 +255,26 @@ def main():
         (embeddings, energy), history = p.with_history(
             parts[clip["clip"]], [parts[e["clip"]] for e in earlier[clip["clip"]] if e["clip"] in parts])
         ends = p.labelled_ends(len(embeddings), history)
-        chore, _ = temporal(np.stack([p.window_at(embeddings, energy, e) for e in ends]))
-        probabilities.append(chore)
+        out = lite_temporal(np.stack([p.window_at(embeddings, energy, e) for e in ends]))
+        probabilities.append(out[:, lo:hi])
         truth += [keys.index(clip["label"])] * len(ends)
         domains += [clip["domain"]] * len(ends)
+        sources += [clip["source"]] * len(ends)
+        room = p.clip_scene(clip, manifest)
+        rooms += [scenes.index(room) if room in scenes else -1] * len(ends)
+        room_guess.append(out[:, scene_lo:scene_hi].argmax(axis=1))
     if not probabilities:
         p.fail("no test clips could be read")
 
-    summary = recognition(np.array(truth), np.concatenate(probabilities), keys, np.array(domains))
+    summary = recognition(np.array(truth), np.concatenate(probabilities), keys, np.array(domains), np.array(sources))
+    rooms_table = scene_accuracy(np.array(rooms), np.concatenate(room_guess), scenes)
     note = done_timing(test, parts, temporal, keys, chores, config, args.within)
     print(f"Model {card['version']} on {len(parts)} held-out clips.")
     for subset, windows, accuracy, macro, ece in summary:
-        print(f"  {subset:6} {windows:6} windows  top-1 {accuracy:.4f}  macro-F1 {macro:.4f}  ECE {ece:.4f}")
+        print(f"  {subset:20} {windows:6} windows  top-1 {accuracy:.4f}  macro-F1 {macro:.4f}  ECE {ece:.4f}")
+    for room, windows, right, accuracy in rooms_table:
+        if room in ("all", "kitchen_or_not"):
+            print(f"  scene head, {room:14} {windows:6} windows  accuracy {accuracy:.4f}")
     print(f"  Done timing from {note}.")
     if args.submissions:
         print(f"  Parent agreement over {parent_agreement(args.submissions, config)} decided sessions.")

@@ -308,6 +308,10 @@ def main():
 
 def write_reference(clip, size, backbone, temporal, layout, out_dir):
     """One clip as the phone will see it, and what Python makes of it."""
+    # Its frames ship inside the app, and Charades-Ego's licence forbids
+    # passing its videos to anyone in any form.
+    if clip.name.startswith("charades_"):
+        p.fail(f"{clip.name} is from Charades-Ego, whose videos may not be passed on; pick another clip")
     p.need_ffmpeg()
     frames = p.decode(clip, p.FPS)
     if len(frames) < p.FPS:

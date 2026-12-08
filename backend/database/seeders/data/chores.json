@@ -1,6 +1,6 @@
 {
   "_about": "Written by ml/export_catalogue.py from ml/chore_manifest.json. Edit the manifest, not this file.",
-  "version": 3,
+  "version": 4,
   "categories": [
     {
       "key": "kitchen",
@@ -54,9 +54,9 @@
       "min_age": 6,
       "max_age": 10,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 1,
-      "min_active_seconds": 45,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 4
     },
@@ -70,9 +70,9 @@
       "min_age": 6,
       "max_age": 10,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 2,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 3
     },
@@ -86,9 +86,9 @@
       "min_age": 6,
       "max_age": 10,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 3,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 4
     },
@@ -103,7 +103,7 @@
       "max_age": 10,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 4,
+      "model_class": 1,
       "min_active_seconds": 40,
       "formerly": [
         "Clear the table"
@@ -121,7 +121,7 @@
       "max_age": 10,
       "difficulty": "medium",
       "verification_mode": "lstm",
-      "model_class": 5,
+      "model_class": 2,
       "min_active_seconds": 30,
       "formerly": [],
       "default_points": 4
@@ -152,9 +152,9 @@
       "min_age": 8,
       "max_age": 10,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 6,
-      "min_active_seconds": 45,
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
       "formerly": [],
       "default_points": 5
     },
@@ -235,7 +235,7 @@
       "max_age": 10,
       "difficulty": "hard",
       "verification_mode": "lstm",
-      "model_class": 7,
+      "model_class": 3,
       "min_active_seconds": 40,
       "formerly": [
         "Clean the bathroom sink"
@@ -417,7 +417,7 @@
       "max_age": 6,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 8,
+      "model_class": 4,
       "min_active_seconds": 10,
       "formerly": [],
       "default_points": 1

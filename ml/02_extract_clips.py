@@ -41,15 +41,23 @@ recordings are filed by folder.
 rows matched the same way, claimed as "other" and so also dropped when a chore
 claims them too; and evenly spaced stretches of whole HomER videos from the
 categories that hold no chore, leaving out any video whose description uses a
-chore's words.
+chore's words; and stretches of Charades-Ego's verified first-person videos in
+which every action is one the manifest lists as no chore (reading, a phone, a
+laptop, sitting, walking about) and nothing else happens within a second, cut
+into clips of up to clip_seconds, at most clips of them in turn from each
+person. Its videos come from 00_intake.py --charades-ego.
 
 Each clip is cut with FFmpeg into data/clips/<label>/, silent, 8 frames a
 second, 256 pixels on its short side: the model looks at 192 or 224 pixels four
 times a second, and anything more is disk. data/clips.csv lists them: clip,
 source, household, start, end (seconds in the source; a whole video is timed
-from 0), label, domain. The household is what 03 splits
+from 0), label, domain, scene. The household is what 03 splits
 by: the EPIC participant, the HomER person (as the team marked them; HomER has
-no participant ids), or your H-number.
+no participant ids), the Charades-Ego subject, or your H-number. The scene is
+the room the clip was filmed in, where the source says: kitchen for all of
+EPIC, Charades-Ego's own room and HomER's category through the manifest's
+scenes maps; empty otherwise, and a chore's clip then counts as filmed in the
+chore's place on the quest map (pipeline.clip_scene).
 
 The report is the tracker: per chore, clips from EPIC, HomER and your own
 videos, and how many homes they come from, with thin classes marked, so gaps
@@ -145,6 +153,7 @@ def epic_candidates(manifest):
                 "end": min(end, start + MAX_SECONDS),
                 "name": f"epic_{row['narration_id']}",
                 "remote": True,
+                "scene": "kitchen",
             })
     return found, ambiguous
 
@@ -215,6 +224,7 @@ def homer_other_candidates(manifest):
                 if queue and len(picked) < source["videos"]:
                     picked.append(queue.pop(0))
         length = float(source["clip_seconds"])
+        rooms = source.get("scenes", {})
         for row in picked:
             total = float(row.get("duration_sec") or 0)
             count = min(int(source["clips_per_video"]), int(total // length))
@@ -231,7 +241,71 @@ def homer_other_candidates(manifest):
                     "end": min(total, start + length),
                     "name": f"homer_{video_id}_{int(start * 10):06d}",
                     "remote": True,
+                    "scene": rooms.get(row.get("category"), ""),
                 })
+    return found
+
+
+def charades_stretches(row, allowed, min_seconds, pad=1.0):
+    """The stretches of one Charades-Ego video where every annotated action is
+    allowed and no other action is within pad seconds: (start, end) pairs of
+    at least min_seconds."""
+    length = float(row["length"] or 0)
+    keep, others = [], []
+    for item in filter(None, (row["actions"] or "").split(";")):
+        cls, start, end = item.split()
+        (keep if cls in allowed else others).append((float(start), min(float(end), length)))
+    merged = []
+    for start, end in sorted(keep):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    found = []
+    for start, end in merged:
+        pieces = [(start, end)]
+        for o_start, o_end in others:
+            o_start, o_end = o_start - pad, o_end + pad
+            pieces = [q for a, b in pieces for q in ((a, min(b, o_start)), (max(a, o_end), b)) if q[1] > q[0]]
+        found += [q for q in pieces if q[1] - q[0] >= min_seconds]
+    return found
+
+
+def charades_other_candidates(manifest):
+    """"other" clips from Charades-Ego's verified first-person videos: the
+    stretches with nothing chore-like in them (charades_stretches), cut into
+    clips of up to clip_seconds. The person filmed is the household."""
+    sources = [s for s in manifest.get("other_sources", []) if s["dataset"] == "charades_ego"]
+    if not sources:
+        return []
+    files = [p.CHARADES_EGO / name for name in p.CHARADES_EGO_CSVS]
+    if not all(f.exists() for f in files):
+        print("Charades-Ego: annotations not found (run 00_intake.py --charades-ego); its 'other' clips skipped")
+        return []
+    rows = [r for f in files for r in read_csv(f) if r["egocentric"] == "Yes" and r["verified"] == "Yes"]
+    found = []
+    for source in sources:
+        allowed, rooms = set(source["classes"]), source.get("scenes", {})
+        least, longest = float(source["min_seconds"]), float(source["clip_seconds"])
+        picked = []
+        for row in sorted(rows, key=lambda r: r["id"]):
+            for start, end in charades_stretches(row, allowed, least):
+                while end - start >= least:
+                    piece_end = min(end, start + longest)
+                    picked.append({
+                        "label": "other",
+                        "source": "charades_ego",
+                        "household": f"charades-{row['subject']}",
+                        "video": p.CHARADES_EGO_VIDEOS / f"{row['id']}.mp4",
+                        "video_id": row["id"],
+                        "start": start,
+                        "end": piece_end,
+                        "name": f"charades_{row['id']}_{int(start * 10):06d}",
+                        "remote": False,
+                        "scene": rooms.get(row["scene"], "other"),
+                    })
+                    start = piece_end
+        found += spread(picked, int(source["clips"]))
     return found
 
 
@@ -395,6 +469,7 @@ def row_for(c, out, dry_run=False):
         "end": f"{end:.3f}",
         "label": c["label"],
         "domain": "own" if c["source"] == "own" else "public",
+        "scene": c.get("scene", ""),
     }
 
 
@@ -413,6 +488,7 @@ def main():
     own, unknown = own_candidates(set(keys))
     public = spread([c for c in epic if c["label"] in keys], args.max_per_chore)
     public += spread(homer_other_candidates(manifest), args.max_per_chore)
+    public += spread(charades_other_candidates(manifest), args.max_per_chore)
     chosen = public + homer + own
 
     if args.list_videos:
@@ -526,18 +602,20 @@ def report(keys, rows, chosen, missing, failed, to_fetch, ambiguous, unknown, dr
     for c in chosen:
         homes[c["label"]].add(c["household"])
     print()
-    print(f"{'chore':34} {'EPIC':>5} {'HomER':>6} {'own':>5} {'cut':>6} {'of':>6} {'homes':>6}")
+    print(f"{'chore':34} {'EPIC':>5} {'HomER':>6} {'Chrd':>5} {'own':>5} {'cut':>6} {'of':>6} {'homes':>6}")
     for key in keys:
         epic, homer, own = cut[(key, "epic_kitchens_100")], cut[(key, "homer_v2")], cut[(key, "own")]
-        total = epic + homer + own
+        charades = cut[(key, "charades_ego")]
+        total = epic + homer + charades + own
         mark = ""
         if wanted[key] < FLOOR:
             mark = "  <- under the floor"
         elif wanted[key] < THIN:
             mark = "  <- thin"
-        print(f"{key:34} {epic:>5} {homer:>6} {own:>5} {total:>6} {wanted[key]:>6} {len(homes[key]):>6}{mark}")
+        print(f"{key:34} {epic:>5} {homer:>6} {charades:>5} {own:>5} {total:>6} {wanted[key]:>6} {len(homes[key]):>6}{mark}")
     print(f"{'total':34} {sum(v for (_, s), v in cut.items() if s == 'epic_kitchens_100'):>5} "
-          f"{sum(v for (_, s), v in cut.items() if s == 'homer_v2'):>6} {sum(v for (_, s), v in cut.items() if s == 'own'):>5} "
+          f"{sum(v for (_, s), v in cut.items() if s == 'homer_v2'):>6} "
+          f"{sum(v for (_, s), v in cut.items() if s == 'charades_ego'):>5} {sum(v for (_, s), v in cut.items() if s == 'own'):>5} "
           f"{len(rows):>6} {len(chosen):>6}")
     if to_fetch:
         print("\nTo cut from the web: " + ", ".join(f"{k} {v}" for k, v in to_fetch.items()))

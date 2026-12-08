@@ -161,7 +161,6 @@ def plain(frames, size, tf):
 # ---------------------------------------------------------------- data
 
 def dataset(clips, keys, scenes, manifest, size, batch, training, own_weight, tf, rng):
-    locations = {c["key"]: c["location"] for c in manifest["chores"]}
     counts = np.bincount([keys.index(c["label"]) for c in clips], minlength=len(keys)).astype(float)
     class_weight = np.where(counts > 0, len(clips) / (len(keys) * np.maximum(counts, 1)), 0.0)
 
@@ -177,7 +176,8 @@ def dataset(clips, keys, scenes, manifest, size, batch, training, own_weight, tf
                 continue
             count = history + own
             label = keys.index(clip["label"])
-            scene = scenes.index(locations[clip["label"]]) if clip["label"] in locations else -1
+            room = p.clip_scene(clip, manifest)
+            scene = scenes.index(room) if room in scenes else -1
             weight = class_weight[label] * (own_weight if clip["domain"] == "own" else 1.0)
             # In training, one random window for every four seconds of the
             # clip, ending in the clip itself; the clips before it are history.

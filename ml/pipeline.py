@@ -63,7 +63,10 @@ EMBED = 256    # the projection the backbone ends with
 GRID = 16      # movement energy is sampled on a 16 x 16 grid
 SMOOTHING = 3  # each signal is the mean of the last three outputs, as on the phone
 SHORT_SIDE = 256  # clips and cached frames are this tall (or wide), no more
-CLIP_COLUMNS = ["clip", "source", "household", "start", "end", "label", "domain"]
+# scene: the room the clip was filmed in, where its source says (EPIC is all
+# kitchen; Charades-Ego names its room); empty when it does not, and a chore's
+# clip then counts as filmed in the chore's place on the quest map.
+CLIP_COLUMNS = ["clip", "source", "household", "start", "end", "label", "domain", "scene"]
 # A public action is often shorter than one window: a throw into the bin takes
 # about three seconds, and a window over it alone would be its first frame
 # repeated a dozen times, which the phone never sees after a quest's first
@@ -96,6 +99,17 @@ HOMER_CATEGORY_CODES = {
     "Food Preparation": "food_preparation",
 }
 
+# Charades-Ego (QA of 6 December 2026): AI2's paired first- and third-person
+# videos of scripted indoor activities, under AI2's licence for non-commercial
+# use. Only its first-person videos are kept (id ending in EGO), and only
+# stretches with nothing chore-like in them become "other" clips: reading,
+# a phone or laptop, sitting, walking about (02_extract_clips.py).
+CHARADES_EGO_LABELS_URL = "https://ai2-public-datasets.s3-us-west-2.amazonaws.com/charades/CharadesEgo.zip"
+CHARADES_EGO_VIDEOS_URL = "https://ai2-public-datasets.s3-us-west-2.amazonaws.com/charades/CharadesEgo_v1_480.tar"
+CHARADES_EGO = RAW / "charades_ego"                   # annotations (never committed)
+CHARADES_EGO_VIDEOS = CHARADES_EGO / "videos"         # the first-person videos, 480p
+CHARADES_EGO_CSVS = ("CharadesEgo_v1_train.csv", "CharadesEgo_v1_test.csv")
+
 
 def fail(message):
     sys.exit(f"error: {message}")
@@ -124,6 +138,15 @@ def scene_keys(manifest):
 
 def chore_by_key(manifest):
     return {c["key"]: c for c in manifest["chores"]}
+
+
+def clip_scene(clip, manifest):
+    """The scene head's target for a clip: the room it was filmed in where
+    its source says (02 records it), else the chore's place on the quest
+    map; None for an "other" clip from nowhere known, which then teaches the
+    scene head nothing."""
+    locations = {c["key"]: c["location"] for c in manifest["chores"]}
+    return clip.get("scene") or locations.get(clip["label"]) or None
 
 
 # ---------------------------------------------------------------- the model config
@@ -497,7 +520,6 @@ class FeatureWindows:
     at a time instead of all at once."""
 
     def __init__(self, clips, keys, scenes, manifest):
-        locations = {c["key"]: c["location"] for c in manifest["chores"]}
         self.pooled, self.energy, self.index = [], [], []
         chore, activity, scene, domain = [], [], [], []
         earlier, loaded = earlier_clips(clips), {}
@@ -517,11 +539,12 @@ class FeatureWindows:
             self.energy.append(energy)
             ends = labelled_ends(len(pooled), history)
             label = clip["label"]
+            room = clip_scene(clip, manifest)
             for end in ends:
                 self.index.append((c, end))
                 chore.append(keys.index(label))
                 activity.append(0.0 if label == "other" else 1.0)
-                scene.append(scenes.index(locations[label]) if label in locations else -1)
+                scene.append(scenes.index(room) if room in scenes else -1)
                 domain.append(clip["domain"])
         self.chore = np.array(chore, dtype=np.int32)
         self.activity = np.array(activity, dtype=np.float32)

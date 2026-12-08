@@ -1,0 +1,7 @@
+room,windows,guessed_right,accuracy
+bedroom,190,9,0.0474
+kitchen,2126,2043,0.961
+other,492,290,0.5894
+study,329,86,0.2614
+all,3137,2428,0.774
+kitchen_or_not,3137,2798,0.8919

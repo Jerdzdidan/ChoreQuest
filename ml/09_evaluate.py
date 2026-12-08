@@ -124,18 +124,20 @@ def done_timing(test, parts, temporal, keys, chores, config, within):
         def done(session):
             times, probabilities, activity = session
             return p.fast_done_time(times, probabilities[:, target], activity, t["min_probability"],
-                                    t["min_activity"], t["min_seconds"], t["gap_seconds"])
+                                    t["min_activity"], t["min_seconds"], t["gap_seconds"],
+                                    p.leading(probabilities, target, t["chore_must_lead"]))
 
         false = sum(done(s) is not None for s in idle)
         times = [done(s) for s in work]
         missed = sum(1 for x in times if x is None or x > t["min_seconds"] + within)
         finished = [x for x in times if x is not None]
-        rows.append((key, t["min_probability"], t["min_activity"], t["min_seconds"], len(idle),
+        rows.append((key, t["min_probability"], t["min_activity"], t["min_seconds"], t["chore_must_lead"], len(idle),
                      round(100 * false / len(idle), 1) if idle else "", len(work),
                      len(grouped) - len(long_enough),
                      round(100 * missed / len(work), 1) if work else "",
                      round(float(np.median(finished)), 1) if finished else ""))
-    write_csv("done_timing.csv", ["chore", "min_probability", "min_activity", "min_seconds", "idle_sessions",
+    write_csv("done_timing.csv", ["chore", "min_probability", "min_activity", "min_seconds", "chore_must_lead",
+                                  "idle_sessions",
                                   "idle_false_trigger_pct", "work_sessions", "work_sessions_too_short",
                                   "work_miss_pct", "median_seconds_to_done"], rows)
     return note

@@ -281,7 +281,9 @@ class _ManualBanner extends StatelessWidget {
             ? "This phone has no back camera, so the movement check couldn't watch."
             : evidence?.modelUnavailable ?? false
                 ? "The movement check couldn't run on the phone this time."
-                : 'This chore is checked by you, not by movement.';
+                : evidence?.choreNotInModel ?? false
+                    ? "The movement check on this phone doesn't know this chore, so you check it."
+                    : 'This chore is checked by you, not by movement.';
 
     return Container(
       padding: const EdgeInsets.all(12),

@@ -66,6 +66,10 @@ class FakeDetector implements ChoreDetector {
   @override
   Stream<DetectorSignal> get signals => _signals.stream;
 
+  /// It pretends to know every chore, under one made-up class.
+  @override
+  int? classFor(String choreKey) => 0;
+
   @override
   Future<void> start({required int targetClass}) async {
     _ticks = 0;
@@ -80,9 +84,12 @@ class FakeDetector implements ChoreDetector {
   /// The signal a moment of [behaviour] gives: pure, so a test can build the
   /// same signals without a timer.
   static DetectorSignal signalFor(FakeBehaviour behaviour, Duration at, int targetClass) => switch (behaviour) {
-        FakeBehaviour.idle => DetectorSignal(at: at, targetProbability: 0.05, activity: 0.03, topClass: null),
-        FakeBehaviour.doingTheChore => DetectorSignal(at: at, targetProbability: 0.9, activity: 0.8, topClass: targetClass),
-        FakeBehaviour.somethingElse => DetectorSignal(at: at, targetProbability: 0.08, activity: 0.9, topClass: null),
+        FakeBehaviour.idle =>
+          DetectorSignal(at: at, targetProbability: 0.05, activity: 0.03, topClass: null, targetLeads: false),
+        FakeBehaviour.doingTheChore =>
+          DetectorSignal(at: at, targetProbability: 0.9, activity: 0.8, topClass: targetClass, targetLeads: true),
+        FakeBehaviour.somethingElse =>
+          DetectorSignal(at: at, targetProbability: 0.08, activity: 0.9, topClass: null, targetLeads: false),
       };
 
   @override

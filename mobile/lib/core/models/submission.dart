@@ -67,6 +67,9 @@ class SessionEvidence {
 
   /// The phone has no back camera.
   bool get noBackCamera => _flag('no_back_camera');
+
+  /// The model on the phone has no class for this chore.
+  bool get choreNotInModel => _flag('chore_not_in_model');
 }
 
 /// What the confidence thresholds decided when the photo arrived.

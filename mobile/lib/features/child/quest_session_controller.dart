@@ -114,6 +114,9 @@ class QuestSessionController extends ChangeNotifier {
   var _paused = false;
   var _disposed = false;
 
+  /// The model's class for the chore, by key; null when it is not watching.
+  int? _target;
+
   SessionState get state => session.state;
 
   /// Whether the frame stream is meant to be running: from Before to Done
@@ -143,6 +146,11 @@ class QuestSessionController extends ChangeNotifier {
     _clock.start();
     session.start();
     if (session.mode == CheckMode.motion && !detector.available) session.goManual();
+    // The model's own class for this chore, by key: never the number the
+    // server sends, which a stale catalogue can point at another chore.
+    final key = assignment.chore.key;
+    _target = session.mode == CheckMode.motion && key != null ? detector.classFor(key) : null;
+    if (session.mode == CheckMode.motion && _target == null) session.goManual(ManualReason.choreNotInModel);
     if (session.mode == CheckMode.motion && !strapped) session.goManual(ManualReason.noStrap);
     _changed();
     if (!await _open()) return;
@@ -205,7 +213,7 @@ class QuestSessionController extends ChangeNotifier {
   }
 
   Future<void> _watch() async {
-    await detector.start(targetClass: assignment.chore.modelClass!);
+    await detector.start(targetClass: _target!);
     _signals = detector.signals.listen((signal) {
       if (!_disposed) session.signal(signal);
     });

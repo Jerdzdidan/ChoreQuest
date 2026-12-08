@@ -17,7 +17,13 @@ class ModelConfig {
   /// starting values the server's file begins with.
   static const fallback = ModelConfig({
     'version': 'built-in',
-    'defaults': {'min_probability': 0.6, 'min_activity': 0.3, 'min_seconds': 30, 'gap_seconds': 8},
+    'defaults': {
+      'min_probability': 0.6,
+      'min_activity': 0.3,
+      'min_seconds': 30,
+      'gap_seconds': 8,
+      'chore_must_lead': true,
+    },
     'chores': <String, Object?>{},
     'max_ring_minutes': 10,
   });
@@ -45,11 +51,17 @@ class ModelConfig {
     final entry = choreKey != null && chores is Map ? chores[choreKey] : null;
     final chore = entry is Map ? entry.cast<String, dynamic>() : const <String, dynamic>{};
     num? pick(String key) => (chore[key] as num?) ?? (_defaults[key] as num?);
+    // Both switches are off unless the config turns them on, so a config
+    // from before them keeps the gate as it was.
+    final mustLead = chore['chore_must_lead'] ?? _defaults['chore_must_lead'];
+    final rooms = chore['rooms'];
     return GateThresholds(
       minProbability: (pick('min_probability') ?? 0.6).toDouble(),
       minActivity: (pick('min_activity') ?? 0.3).toDouble(),
       minSeconds: ((chore['min_seconds'] as num?) ?? catalogueMinSeconds ?? (_defaults['min_seconds'] as num?) ?? 30).toInt(),
       gapSeconds: (pick('gap_seconds') ?? 8).toInt(),
+      choreMustLead: mustLead == true,
+      rooms: rooms is List ? rooms.whereType<String>().toList() : const [],
     );
   }
 }

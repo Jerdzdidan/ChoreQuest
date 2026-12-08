@@ -228,23 +228,26 @@ def labelled_ends(count, history=0):
 class DoneGate:
     """When Done appears. done_gate.dart, line for line."""
 
-    def __init__(self, min_probability, min_activity, min_seconds, gap_seconds):
+    def __init__(self, min_probability, min_activity, min_seconds, gap_seconds, chore_must_lead=False):
         self.min_probability = min_probability
         self.min_activity = min_activity
         self.min_seconds = min_seconds
         self.gap_seconds = gap_seconds
+        self.chore_must_lead = chore_must_lead
         self.first_movement = None
         self.last_match = None
         self.done_at = None
         self.active_seconds = 0.0
 
-    def matches(self, probability, activity):
-        return probability >= self.min_probability and activity >= self.min_activity
+    def matches(self, probability, activity, leads=True):
+        return (probability >= self.min_probability and activity >= self.min_activity
+                and (leads or not self.chore_must_lead))
 
-    def feed(self, at, probability, activity):
-        """One signal, at seconds into the session. Returns the time Done
-        became available, if this signal made it so."""
-        if not self.matches(probability, activity):
+    def feed(self, at, probability, activity, leads=True):
+        """One signal, at seconds into the session; leads says whether the
+        chore was the top guess. Returns the time Done became available, if
+        this signal made it so."""
+        if not self.matches(probability, activity, leads):
             return None
         if self.first_movement is None:
             self.first_movement = at
@@ -260,7 +263,9 @@ class DoneGate:
 
 
 def thresholds_for(config, chore_key, catalogue_min_seconds):
-    """ModelConfig.thresholdsFor in the app."""
+    """ModelConfig.thresholdsFor in the app. Its rooms switch is not here:
+    these sessions carry no room guess, so a chore with rooms set is
+    replayed as if it had none."""
     chores = config.get("chores")
     entry = chores.get(chore_key, {}) if isinstance(chores, dict) else {}
     defaults = config.get("defaults", {})
@@ -274,6 +279,7 @@ def thresholds_for(config, chore_key, catalogue_min_seconds):
         "min_activity": float(pick("min_activity", 0.3)),
         "min_seconds": int(min_seconds),
         "gap_seconds": int(pick("gap_seconds", 8)),
+        "chore_must_lead": pick("chore_must_lead", False) is True,
     }
 
 
@@ -281,7 +287,7 @@ def done_time(signals, target, gate):
     """When Done appeared in a session, from its signals (seconds, chore
     probabilities, activity), for the chore at index target; None if never."""
     for at, probabilities, activity in signals:
-        when = gate.feed(at, float(probabilities[target]), float(activity))
+        when = gate.feed(at, float(probabilities[target]), float(activity), int(np.argmax(probabilities)) == target)
         if when is not None:
             return when
     return None
@@ -643,10 +649,22 @@ def session_arrays(signals):
             np.array([s[2] for s in signals], dtype=np.float64))
 
 
-def fast_done_time(times, probability, activity, min_probability, min_activity, min_seconds, gap_seconds):
+def leading(probabilities, target, chore_must_lead):
+    """For chore_must_lead: where the chore at index target is the top guess
+    of a session's probabilities (n, classes), ties to the first as on the
+    phone. None when the rule is off."""
+    return np.argmax(probabilities, axis=1) == target if chore_must_lead else None
+
+
+def fast_done_time(times, probability, activity, min_probability, min_activity, min_seconds, gap_seconds,
+                   leads=None):
     """DoneGate over a whole session at once, for one chore's probabilities:
-    the same answer, without a Python loop per signal."""
-    matched = times[(probability >= min_probability) & (activity >= min_activity)]
+    the same answer, without a Python loop per signal. leads, from leading(),
+    keeps only the signals where the chore was the top guess."""
+    keep = (probability >= min_probability) & (activity >= min_activity)
+    if leads is not None:
+        keep &= leads
+    matched = times[keep]
     if len(matched) == 0:
         return None
     gaps = np.diff(matched)

@@ -39,6 +39,8 @@ final class Evidence
         'model_unavailable' => 'bool',
         'no_strap' => 'bool',
         'no_back_camera' => 'bool',
+        // The phone's model has no class with this chore's key.
+        'chore_not_in_model' => 'bool',
         'mean_model_ms' => 'int',
         'phone_model' => 'string',
         'started_at' => 'string',

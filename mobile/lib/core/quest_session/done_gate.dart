@@ -8,6 +8,8 @@ class GateThresholds {
     required this.minSeconds,
     required this.gapSeconds,
     this.minActivity = 0.3,
+    this.choreMustLead = false,
+    this.rooms = const [],
   });
 
   /// A moment counts only when the model gives the assigned chore at least
@@ -26,6 +28,16 @@ class GateThresholds {
   /// dustpan) counts as part of the work; a longer one does not count, but
   /// nothing already earned is ever taken away.
   final int gapSeconds;
+
+  /// A moment counts only when the assigned chore is the model's top guess,
+  /// ahead of every other chore and of "not doing a chore". It only bites
+  /// when [minProbability] is under 0.5: a probability of 0.5 or more is
+  /// always the top one.
+  final bool choreMustLead;
+
+  /// When not empty, a moment counts only when the model's room guess is
+  /// one of these, such as kitchen for a dish chore.
+  final List<String> rooms;
 }
 
 /// What the gate tells the session.
@@ -96,9 +108,14 @@ class DoneGate {
   /// One point every 5 seconds: (second, probability of the chore).
   List<(int, double)> get timeline => List.unmodifiable(_timeline);
 
-  /// Whether this moment looks like the assigned chore being done.
+  /// Whether this moment looks like the assigned chore being done. A
+  /// detector that does not say which chore leads, or which room it sees,
+  /// is not held to those two rules.
   bool matches(DetectorSignal signal) =>
-      signal.targetProbability >= thresholds.minProbability && signal.activity >= thresholds.minActivity;
+      signal.targetProbability >= thresholds.minProbability &&
+      signal.activity >= thresholds.minActivity &&
+      (!thresholds.choreMustLead || signal.targetLeads != false) &&
+      (thresholds.rooms.isEmpty || signal.room == null || thresholds.rooms.contains(signal.room));
 
   /// Takes one signal and returns what it changed, in order.
   List<GateEvent> feed(DetectorSignal signal) {

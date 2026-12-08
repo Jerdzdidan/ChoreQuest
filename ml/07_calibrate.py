@@ -73,11 +73,12 @@ def fit_temperature(logits, labels):
 def rates(target, positive, negative, gate_settings, within):
     """Idle false-trigger rate, work hit rate and median seconds to Done for
     one pair of thresholds, over sessions (as pipeline.session_arrays)."""
-    min_probability, min_activity, min_seconds, gap = gate_settings
+    min_probability, min_activity, min_seconds, gap, must_lead = gate_settings
 
     def done(session):
         times, probabilities, activity = session
-        return p.fast_done_time(times, probabilities[:, target], activity, min_probability, min_activity, min_seconds, gap)
+        return p.fast_done_time(times, probabilities[:, target], activity, min_probability, min_activity, min_seconds, gap,
+                                p.leading(probabilities, target, must_lead))
 
     triggered = sum(done(s) is not None for s in negative)
     times = [done(s) for s in positive]
@@ -90,12 +91,13 @@ def rates(target, positive, negative, gate_settings, within):
     )
 
 
-def choose(target, positive, negative, min_seconds, gap, idle_rate, within):
+def choose(target, positive, negative, min_seconds, gap, must_lead, idle_rate, within):
     """The pair with the most work hits among those under the idle rate."""
     best, fallback = None, None
     for probability in PROBABILITIES:
         for activity in ACTIVITIES:
-            idle, hit, median = rates(target, positive, negative, (probability, activity, min_seconds, gap), within)
+            idle, hit, median = rates(target, positive, negative, (probability, activity, min_seconds, gap, must_lead),
+                                      within)
             row = (float(probability), float(activity), idle, hit, median)
             safe = idle is None or idle <= idle_rate
             # On a tie, the later, stricter pair.
@@ -167,7 +169,7 @@ def main():
     chosen, table = {}, []
     for target, key in enumerate(keys[:-1]):
         settings = p.thresholds_for(config, key, chores[key].get("min_active_seconds"))
-        min_seconds, gap = settings["min_seconds"], settings["gap_seconds"]
+        min_seconds, gap, must_lead = settings["min_seconds"], settings["gap_seconds"], settings["chore_must_lead"]
         work = p.sessions(val, key, min_seconds + args.within + 30)
         long_enough = p.reachable(work, min_seconds)
         short = [] if len(long_enough) == len(work) else [f"{len(work) - len(long_enough)} too short for Done left out"]
@@ -177,12 +179,13 @@ def main():
                           "; ".join(["no sessions: defaults kept", *short])))
             continue
         (probability, activity, idle, hit, median), safe = choose(
-            target, positive, negative, min_seconds, gap, args.idle_rate, args.within)
+            target, positive, negative, min_seconds, gap, must_lead, args.idle_rate, args.within)
         if len(positive) < args.min_sessions or (safe and not hit):
             why = (f"{len(positive)} work sessions, under {args.min_sessions}" if len(positive) < args.min_sessions
                    else "Done never appeared under the idle rate")
             probability, activity = defaults
-            idle, hit, median = rates(target, positive, negative, (probability, activity, min_seconds, gap), args.within)
+            idle, hit, median = rates(target, positive, negative, (probability, activity, min_seconds, gap, must_lead),
+                                      args.within)
             notes = short + [f"{why}: defaults kept"]
         else:
             chosen[key] = {"min_probability": probability, "min_activity": activity}

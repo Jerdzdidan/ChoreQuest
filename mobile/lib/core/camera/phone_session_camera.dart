@@ -31,8 +31,12 @@ class PhoneSessionCamera implements SessionCamera {
     return back.isNotEmpty ? back.first : cameras.first;
   }
 
+  /// Opens the camera, letting go of any connection already open first:
+  /// Android refuses a second one while the first is held, so Try again
+  /// after a failed photo would only fail again (QA, 6 December 2026).
   @override
   Future<void> open() async {
+    await close();
     final controller = CameraController(
       await lens(),
       // Medium is plenty for a model that looks at 192 x 192, and keeps a
@@ -41,7 +45,13 @@ class PhoneSessionCamera implements SessionCamera {
       enableAudio: false,
       imageFormatGroup: ImageFormatGroup.yuv420,
     );
-    await controller.initialize();
+    try {
+      await controller.initialize();
+    } on Object {
+      // A camera that would not start is not held on to either.
+      await controller.dispose();
+      rethrow;
+    }
     _controller = controller;
   }
 

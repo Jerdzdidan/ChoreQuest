@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Verification\Decision;
 use App\Domain\Verification\Evidence;
 use App\Domain\Verification\Routing;
+use App\Domain\Verification\UprightPhoto;
 use App\Http\Controllers\Controller;
 use App\Models\Child;
 use App\Models\Submission;
@@ -83,6 +84,11 @@ class SessionController extends Controller
         $folder = "submissions/{$child->id}";
         $before = $request->file('before')->store($folder, 'local');
         $after = $request->file('after')->store($folder, 'local');
+
+        // Upright, and with the phone's metadata gone, before anyone sees
+        // them (rule 7).
+        UprightPhoto::fix(Storage::disk('local')->path($before));
+        UprightPhoto::fix(Storage::disk('local')->path($after));
 
         $submission = $child->submissions()->create([
             'assignment_id' => $assignment->id,

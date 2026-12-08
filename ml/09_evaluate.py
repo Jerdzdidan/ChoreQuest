@@ -37,13 +37,18 @@ Do parents agree? (only with --submissions: the 30 tester families' sessions,
 exported from the server's database)
     parent_agreement.csv        per evidence level, sessions approved and
                                 turned down, and the turned-down sessions that
-                                had Done available (the new "false approval")
+                                had Done available (the new "false approval");
+                                sessions the server approved by itself are a
+                                level of their own, turned down meaning the
+                                parent undid it (an automatic approval left
+                                standing counts as approved)
 
     Export it on the server machine with:
     C:\\xampp\\mysql\\bin\\mysql.exe -u root chorequest -B -e "SELECT id,
       verification_mode, model_confidence, active_seconds,
       JSON_UNQUOTE(JSON_EXTRACT(evidence, '$.scene_change')) AS scene_change,
-      status FROM submissions WHERE verification_mode IN ('lstm', 'manual')"
+      routing, parent_decision, status FROM submissions
+      WHERE verification_mode IN ('lstm', 'manual')"
       > export.tsv
 
 Is it light enough for a phone? Those numbers come from the phones themselves:
@@ -189,6 +194,8 @@ def parent_agreement(path, config):
         """NotificationController::priorityOf, for a quest session."""
         if row["verification_mode"] == "manual":
             return "manual_check"
+        if row.get("routing") == "auto_approved":
+            return "approved_automatically"
         probability, seconds, scene = number(row["model_confidence"]), number(row["active_seconds"]), number(row["scene_change"])
         weak = ((probability or 0.0) < bands["probability"] or (seconds or 0) < bands["active_seconds"]
                 or (scene is not None and scene < bands["scene_change"]))
@@ -196,7 +203,7 @@ def parent_agreement(path, config):
 
     decided = [r for r in rows if r["status"] in ("approved", "rejected")]
     out = []
-    for name in ("looks_genuine", "check_carefully", "manual_check"):
+    for name in ("looks_genuine", "check_carefully", "manual_check", "approved_automatically"):
         these = [r for r in decided if level(r) == name]
         approved = sum(r["status"] == "approved" for r in these)
         out.append((name, len(these), approved, len(these) - approved,

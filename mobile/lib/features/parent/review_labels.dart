@@ -5,18 +5,16 @@ import '../../shared/format.dart';
 import '../../shared/theme.dart';
 
 /// Where a quest stands, in the parent's words. A quest session waits for
-/// the parent until they decide; only older single photos were ever decided
-/// automatically.
+/// the parent unless the server approved it on strong evidence; it is never
+/// sent back automatically. Older single photos could go either way.
 String decisionLabel(Submission s) => switch (s.parentDecision) {
       SubmissionStatus.approved => 'You approved it',
       SubmissionStatus.rejected => 'You sent it back',
-      SubmissionStatus.pending || null => s.isSession
-          ? 'Waiting for you'
-          : switch (s.routing) {
-              Routing.autoApproved => 'Approved automatically',
-              Routing.autoRejected => 'Sent back automatically',
-              Routing.pendingReview => 'Waiting for you',
-            },
+      SubmissionStatus.pending || null => switch (s.routing) {
+          Routing.autoApproved => s.isSession ? 'Approved by the checker' : 'Approved automatically',
+          Routing.autoRejected => 'Sent back automatically',
+          Routing.pendingReview => 'Waiting for you',
+        },
     };
 
 /// For an older quest sent as one photo: what the automatic check made of

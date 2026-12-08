@@ -130,6 +130,12 @@ class _SubmissionReviewScreenState extends ConsumerState<SubmissionReviewScreen>
           _Answer('Change to approved', confirm: give),
           null,
         ),
+      (_, Routing.autoApproved, true) => (
+          'Approved by the checker: the movement check was sure, so its screen time was '
+              'added. Is it right?',
+          const _Answer("Yes, it's done"),
+          const _Answer('No, send it back', confirm: takeBack),
+        ),
       (_, _, true) || (_, Routing.pendingReview, _) => (
           'Is the quest done?',
           const _Answer('Yes, approve'),

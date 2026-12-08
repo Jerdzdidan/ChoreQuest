@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Domain\Model\ModelConfig;
 use App\Domain\Progress\ProgressService;
+use App\Domain\Verification\EvidenceRouter;
 use App\Domain\Verification\Routing;
 use App\Http\Controllers\Controller;
 use App\Models\AlarmEvent;
@@ -25,6 +26,8 @@ use Illuminate\Http\Request;
  *
  * - manual_check: a chore no model checks (a custom chore, or the model sat
  *   the session out), so there are no model figures to weigh;
+ * - approved: approved without waiting, its evidence strong and its chore
+ *   switched on for that (EvidenceRouter); the parent can still undo it;
  * - check_carefully: the evidence is weak, its class probability, seconds
  *   of matching movement or scene change under the bands in the model
  *   config;
@@ -161,6 +164,10 @@ class NotificationController extends Controller
             return 'manual_check';
         }
 
+        if ($s->routing === Routing::AUTO_APPROVED) {
+            return 'approved';
+        }
+
         return self::weak($s->model_confidence, $s->active_seconds, $s->evidence['scene_change'] ?? null)
             ? 'check_carefully'
             : 'looks_genuine';
@@ -173,10 +180,6 @@ class NotificationController extends Controller
      */
     public static function weak(?float $probability, ?int $activeSeconds, ?float $sceneChange): bool
     {
-        $bands = ModelConfig::evidenceBands();
-
-        return ($probability ?? 0.0) < $bands['probability']
-            || ($activeSeconds ?? 0) < $bands['active_seconds']
-            || ($sceneChange !== null && $sceneChange < $bands['scene_change']);
+        return EvidenceRouter::weak($probability, $activeSeconds, $sceneChange, ModelConfig::evidenceBands());
     }
 }

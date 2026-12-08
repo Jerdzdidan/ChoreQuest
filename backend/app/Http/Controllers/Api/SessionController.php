@@ -2,8 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Allocation\LedgerService;
+use App\Domain\Family\FamilyQuestService;
+use App\Domain\Model\ModelConfig;
+use App\Domain\Progress\BadgeService;
 use App\Domain\Verification\Decision;
 use App\Domain\Verification\Evidence;
+use App\Domain\Verification\EvidenceRouter;
 use App\Domain\Verification\Routing;
 use App\Http\Controllers\Controller;
 use App\Models\Child;
@@ -11,6 +16,7 @@ use App\Models\Submission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -19,13 +25,27 @@ use Illuminate\Validation\ValidationException;
  * Before and After photos and the evidence summary.
  *
  * Stored as one submission, the row XP, streaks, badges, family quests and
- * the ledger already read. It is always pending and its routing always
- * pending_review, the honest word for "waiting for a person": nothing is
- * credited here. Minutes follow only from a parent's approval
- * (ReviewController::decide), which is CLAUDE.md rule 3.
+ * the ledger already read. It arrives pending, routing pending_review, the
+ * honest word for "waiting for a person", and most sessions stay that way
+ * until a parent decides (ReviewController::decide).
+ *
+ * One kind is approved here instead (QA 6 December, slice C): a session the
+ * model watched, of a chore whose auto_approve switch is on, with strong
+ * evidence (EvidenceRouter). It is credited at once exactly as a parent's
+ * approval would be, its routing says auto_approved so the machine's
+ * verdict stays apart from any later parent decision, and the parent can
+ * still undo it.
  */
 class SessionController extends Controller
 {
+    public function __construct(
+        private readonly EvidenceRouter $router,
+        private readonly LedgerService $ledger,
+        private readonly BadgeService $badges,
+        private readonly FamilyQuestService $family,
+    ) {
+    }
+
     public function store(Request $request): JsonResponse
     {
         /** @var Child $child */
@@ -108,7 +128,80 @@ class SessionController extends Controller
 
         $submission->setRelation('assignment', $assignment);
 
+        $routing = $this->router->route(
+            $motion,
+            ModelConfig::autoApproves($assignment->template->key),
+            $assignment->template->key,
+            $evidence,
+            ModelConfig::evidenceBands(),
+        );
+
+        if ($routing === Routing::AUTO_APPROVED) {
+            $submission = $this->approve($submission);
+        }
+
         return response()->json(['submission' => SubmissionController::payloadFor($submission)], 201);
+    }
+
+    /**
+     * Approves a strong session as a parent's approval would: the ledger,
+     * the household's shared quests, then badges once it has committed.
+     *
+     * Only while it is still waiting and nothing else of the same chore was
+     * approved for that day in the meantime; otherwise it stays with the
+     * parent. A failure on the way rolls back and leaves it waiting too,
+     * which is where it would have been without automatic approval.
+     */
+    private function approve(Submission $submission): Submission
+    {
+        try {
+            return DB::transaction(function () use ($submission) {
+                // The submission's row, then the child's: the order
+                // ReviewController::decide and LedgerService::credit take
+                // them in, so the two never wait on each other. Two sessions
+                // of one chore arriving together are approved one at a time,
+                // and the second sees the first.
+                $locked = Submission::whereKey($submission->id)->lockForUpdate()->firstOrFail();
+                Child::whereKey($locked->child_id)->lockForUpdate()->firstOrFail();
+
+                $taken = Submission::where('child_id', $locked->child_id)
+                    ->where('assignment_id', $locked->assignment_id)
+                    ->whereDate('for_date', $locked->for_date->toDateString())
+                    ->where('status', Decision::APPROVED)
+                    ->whereKeyNot($locked->id)
+                    ->exists();
+
+                if ($taken || $locked->status !== Decision::PENDING || $locked->parent_decision !== null) {
+                    return $locked->load('assignment.template');
+                }
+
+                // The machine's verdict, written once. The parent's own
+                // columns stay empty for the parent.
+                $locked->update([
+                    'routing' => Routing::AUTO_APPROVED,
+                    'status' => Decision::APPROVED,
+                ]);
+                $locked->load('assignment.template');
+
+                $this->ledger->credit($locked);
+                $this->family->record($locked);
+
+                $childId = $locked->child_id;
+                DB::afterCommit(function () use ($childId) {
+                    $child = Child::find($childId);
+
+                    if ($child) {
+                        $this->badges->awardAfterApproval($child);
+                    }
+                });
+
+                return $locked;
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $submission->refresh()->load('assignment.template');
+        }
     }
 
     /**

@@ -14,10 +14,11 @@ import 'submission_sender.dart';
 
 /// What happened to the finished quest, told gently.
 ///
-/// A quest session is never approved here: it is "Sent to your grown-up!",
-/// and the XP, the minutes and the confetti come when the grown-up says yes
-/// (LS-10). Anything sent back is a gentle request to try again, never a
-/// failure.
+/// A quest session is usually "Sent to your grown-up!", and the XP, the
+/// minutes and the confetti come when the grown-up says yes (LS-10). Only
+/// when the server approved it at once, on strong evidence for a chore
+/// switched on for that, does the celebration come here. Anything sent back
+/// is a gentle request to try again, never a failure.
 class SubmissionResultScreen extends ConsumerWidget {
   const SubmissionResultScreen({
     super.key,

@@ -171,7 +171,8 @@ Route::middleware(['auth:sanctum', 'abilities:child'])->group(function () {
 
     Route::post('/submissions', [SubmissionController::class, 'store']);
     // A finished live quest session: Before, After and the evidence (BE-2).
-    // Never credited here; only a parent's approval is.
+    // Credited here only when the server approves it on strong evidence
+    // (EvidenceRouter); otherwise only a parent's approval credits it.
     Route::post('/quest-sessions', [SessionController::class, 'store']);
     Route::get('/my/submissions', [SubmissionController::class, 'mine']);
     Route::get('/my/balance', [LedgerController::class, 'balance']);

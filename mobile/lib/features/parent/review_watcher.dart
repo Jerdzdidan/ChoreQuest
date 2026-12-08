@@ -57,13 +57,13 @@ AppNotification alertForArrivals(List<Submission> arrived) {
     return AppNotification(
       id: s.id,
       title: '${s.childName ?? 'Your child'}: ${s.choreName ?? 'a chore'}',
-      body: s.isSession
-          ? 'Finished. Before and After are waiting for you to check.'
-          : switch (s.routing) {
-              Routing.pendingReview => 'A photo is waiting for you to check.',
-              Routing.autoApproved => 'This photo was approved automatically.',
-              Routing.autoRejected => 'This photo was sent back automatically.',
-            },
+      body: switch ((s.isSession, s.routing)) {
+        (true, Routing.autoApproved) => 'Finished and approved by the checker. You can still undo it.',
+        (true, _) => 'Finished. Before and After are waiting for you to check.',
+        (false, Routing.pendingReview) => 'A photo is waiting for you to check.',
+        (false, Routing.autoApproved) => 'This photo was approved automatically.',
+        (false, Routing.autoRejected) => 'This photo was sent back automatically.',
+      },
       topic: NotificationTopic.review,
     );
   }

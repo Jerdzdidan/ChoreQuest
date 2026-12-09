@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// The attribution HomER v2's licence asks for, as ml/chore_manifest.json
 /// gives it.
@@ -7,6 +8,14 @@ const homerAttribution = 'HomER v2 by Toloka, CC BY 4.0';
 /// The attribution EPIC-KITCHENS-100's licence asks for, as
 /// ml/chore_manifest.json gives it.
 const epicAttribution = 'EPIC-KITCHENS-100 by Damen et al. (University of Bristol), CC BY-NC 4.0';
+
+/// The attribution for Charades-Ego, as ml/chore_manifest.json gives it.
+const charadesEgoAttribution =
+    'Charades-Ego by Sigurdsson et al. (Allen Institute for AI), for non-commercial use';
+
+/// Charades-Ego's licence, which must go with anything trained on it,
+/// models included: the dataset's own license.txt, unchanged.
+const charadesEgoLicence = 'assets/licences/charades_ego.txt';
 
 /// Every artist named in the credits of the LPC character pieces the app
 /// uses (tools/art/lpc/sheet_definitions), as the generator lists them.
@@ -152,6 +161,22 @@ class CreditsScreen extends StatelessWidget {
                 'inside the app.',
             items: const [homerAttribution],
           ),
+          const SizedBox(height: 20),
+          // QA 6 December, slice B: the AI2 licence must be included with
+          // anything redistributed that was made from the data, models too,
+          // and allows non-commercial research use only.
+          _Source(
+            title: 'Charades-Ego',
+            licence: 'AI2 License for Non-Commercial Use — for research, not for sale',
+            url: 'ai2-public-datasets.s3-us-west-2.amazonaws.com/charades',
+            note: 'Videos of people at home, filmed from their own point of '
+                'view. Short stretches of reading, watching TV, using a phone '
+                'or laptop, and sitting or lying down were cut into clips, so '
+                'the model learns what someone who is not doing a chore looks '
+                'like and which room they are in. No video is inside the app.',
+            items: const [charadesEgoAttribution],
+            licenceAsset: charadesEgoLicence,
+          ),
         ],
       ),
     );
@@ -165,6 +190,7 @@ class _Source extends StatelessWidget {
     required this.url,
     required this.note,
     required this.items,
+    this.licenceAsset,
   });
 
   final String title;
@@ -172,6 +198,9 @@ class _Source extends StatelessWidget {
   final String url;
   final String note;
   final List<String> items;
+
+  /// A licence whose whole text must be shown, bundled as an asset.
+  final String? licenceAsset;
 
   @override
   Widget build(BuildContext context) {
@@ -204,9 +233,37 @@ class _Source extends StatelessWidget {
                   ],
                 ),
               ),
+            if (licenceAsset case final asset?)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => _showLicence(context, asset),
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text('Read the licence'),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 }
+
+/// A bundled licence in full, in a scrollable dialog.
+Future<void> _showLicence(BuildContext context, String asset) => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Licence'),
+        content: FutureBuilder<String>(
+          future: rootBundle.loadString(asset),
+          builder: (context, snapshot) => switch (snapshot) {
+            AsyncSnapshot(:final data?) => SingleChildScrollView(child: SelectableText(data)),
+            AsyncSnapshot(hasError: true) => const Text("The licence couldn't be opened."),
+            _ => const SizedBox(height: 48, child: Center(child: CircularProgressIndicator())),
+          },
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close')),
+        ],
+      ),
+    );

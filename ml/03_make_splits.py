@@ -1,6 +1,6 @@
 """M3, DS-4: split by person and household, never by clip.
 
-    python ml/03_make_splits.py [--seed 7] [--val 0.15] [--test 0.15]
+    python ml/03_make_splits.py [--seed 7] [--val 0.15] [--test 0.15] [--keep]
 
 Writes data/splits.json: {"train": [...], "val": [...], "test": [...]}, lists
 of households. A person or home in training must not appear in testing, or
@@ -13,13 +13,23 @@ named in 10_label_homer.py ("Recorded by"); a video no one matched to another
 counts as its own person. Two videos of one person the labeller did not
 recognise could still land on both sides: say so in Chapter 3.
 
-Your own homes, HomER's people and EPIC's participants are each split on their
-own, so every split holds some of each: your in-domain clips matter most, and
-HomER is the closest public match to a strapped-on phone. Within each group,
-households are shuffled with the seed and dealt out until each split holds
-about its share of clips.
+Your own homes, HomER's people, EPIC's participants and Charades-Ego's people
+are each split on their own, so every split holds some of each: your in-domain
+clips matter most, and HomER is the closest public match to a strapped-on
+phone. Within each group, households are shuffled with the seed and dealt out
+until each split holds about its share of clips. Charades-Ego is dealt last,
+so adding it left every other household where the same seed had put it.
+
+--keep leaves every household already in data/splits.json where it is and
+deals only the new ones, with the same seed. The dealing weighs households by
+their clips, so taking a chore out of the model would otherwise move homes
+between splits and change the test set that every earlier number was
+measured on. Slice B (QA, 6 December) used it: the split was made with
+--seed 599 while the model still had nine chores, and kept with --keep after
+four of them went to parents.
 """
 import argparse
+import json
 import random
 from collections import Counter
 
@@ -61,6 +71,8 @@ def main():
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--val", type=float, default=0.15)
     parser.add_argument("--test", type=float, default=0.15)
+    parser.add_argument("--keep", action="store_true",
+                        help="households already in data/splits.json stay put; only new ones are dealt")
     args = parser.parse_args()
 
     clips = p.read_clips()
@@ -68,12 +80,18 @@ def main():
     rng = random.Random(args.seed)
     own = {c["household"] for c in clips if c["domain"] == "own"}
     homer = {h for h in sizes if h.startswith("homer-")} - own
-    public = set(sizes) - own - homer
+    charades = {h for h in sizes if h.startswith("charades-")} - own
+    public = set(sizes) - own - homer - charades
 
     splits = {"train": [], "val": [], "test": []}
-    for group in (own, homer, public):
-        if group:
-            for name, households in deal(group, sizes, args.val, args.test, rng).items():
+    if args.keep and p.SPLITS_JSON.exists():
+        with open(p.SPLITS_JSON, encoding="utf-8") as f:
+            for name, households in json.load(f).items():
+                splits[name] += [h for h in households if h in sizes]
+    kept = {h for households in splits.values() for h in households}
+    for group in (own, homer, public, charades):
+        if group - kept:
+            for name, households in deal(group - kept, sizes, args.val, args.test, rng).items():
                 splits[name] += households
     check(splits)
     p.write_json(p.SPLITS_JSON, {name: sorted(households) for name, households in splits.items()})

@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "_about": "The single source of truth for which chores exist (the app's catalogue) and which classes the model learns. ml/check_manifest.py enforces that every movement-checked chore maps to a class in a first-person dataset the team can train from; a chore with none is checked by a parent (manual). ml/export_catalogue.py writes the catalogue the server seeds from. model_class numbers the lstm chores; other_class is the extra 'not doing the chore' class.",
   "datasets": {
     "epic_kitchens_100": {
@@ -21,6 +21,17 @@
       "view": "first-person",
       "label_files": "labels/homer_v2/segments.csv: the team's own chore segments (DS-3)",
       "categories": ["Cleaning", "Dining Table Tasks", "Laundry & Garment Care", "Indoor Plant Activities", "Home Organization", "Food Preparation"]
+    },
+    "charades_ego": {
+      "name": "Charades-Ego",
+      "publisher": "Allen Institute for AI",
+      "licence": "AI2 License for Non-Commercial Use",
+      "attribution": "Charades-Ego by Sigurdsson et al. (Allen Institute for AI), for non-commercial use",
+      "source": "https://ai2-public-datasets.s3-us-west-2.amazonaws.com/charades/ (CharadesEgo.zip, CharadesEgo_v1_480.tar)",
+      "citation": "@inproceedings{actorobserver, author={Gunnar A. Sigurdsson and Abhinav Gupta and Cordelia Schmid and Ali Farhadi and Karteek Alahari}, title={Actor and Observer: Joint Modeling of First and Third-Person Videos}, booktitle={CVPR}, year={2018}}",
+      "view": "first-person (its EGO videos only)",
+      "label_files": "CharadesEgo_v1_train.csv, CharadesEgo_v1_test.csv, Charades_v1_classes.txt (in CharadesEgo.zip)",
+      "terms": "Academic, non-profit or government-sponsored research only; not in a for-profit enterprise; the videos are never modified and released or passed to anyone; the licence goes with anything redistributed, models included (the app's Credits screen carries it)."
     }
   },
   "categories": [
@@ -31,12 +42,13 @@
     {"key": "rubbish", "name": "Rubbish"},
     {"key": "study", "name": "Study"}
   ],
-  "other_class": 9,
-  "_other_sources": "Where the 'other' class (not doing any chore) comes from, without hand labelling. EPIC actions that are no chore here: food work a child's snack would not need (cut, peel, cook, ...), eating, looking, and washing or drying hands, the hard case next to washing dishes. A row a chore also claims is left out, as for chores. And whole HomER videos from its four categories that hold no chore, minus any whose description uses a chore's words: clips_per_video stretches of clip_seconds, spaced evenly, from up to videos videos taken in turn from each category.",
+  "other_class": 5,
+  "_other_sources": "Where the 'other' class (not doing any chore) comes from, without hand labelling. EPIC actions that are no chore here: food work a child's snack would not need (cut, peel, cook, ...), eating, looking, and washing or drying hands, the hard case next to washing dishes. A row a chore also claims is left out, as for chores. And whole HomER videos from its four categories that hold no chore, minus any whose description uses a chore's words: clips_per_video stretches of clip_seconds, spaced evenly, from up to videos videos taken in turn from each category. And Charades-Ego's first-person videos (QA of 6 December 2026: reading was taken for cleaning): only the verified ones, and in them only stretches of at least min_seconds where every action is one of classes (reading or holding a book, a phone, a laptop, paperwork, sitting or lying, the television, a picture or a mirror, walking through a doorway, laughing or smiling) and nothing else happens within a second; food, tidying and anything a chore could look like stay out. Cut into clips of up to clip_seconds, at most clips of them, taken in turn from each person. scenes maps a source's rooms (Charades' scene, HomER's category) to the scene head's: anything unmapped is other for Charades and unknown for HomER, and EPIC is all kitchen.",
   "other_sources": [
     {"dataset": "epic_kitchens_100", "verbs": ["cut", "peel", "cook", "knead", "grate", "eat", "drink", "look", "check", "smell", "search", "wait"], "nouns": []},
     {"dataset": "epic_kitchens_100", "verbs": ["wash", "dry"], "nouns": ["hand"]},
-    {"dataset": "homer_v2", "category_codes": ["repair_assembly", "craft_hobby_fine_manipulation", "personal_care_bathroom", "desk_office_tasks"], "videos": 100, "clips_per_video": 3, "clip_seconds": 20}
+    {"dataset": "homer_v2", "category_codes": ["repair_assembly", "craft_hobby_fine_manipulation", "personal_care_bathroom", "desk_office_tasks"], "videos": 100, "clips_per_video": 3, "clip_seconds": 20, "scenes": {"desk_office_tasks": "study", "personal_care_bathroom": "other"}},
+    {"dataset": "charades_ego", "classes": ["c011", "c014", "c015", "c016", "c019", "c025", "c026", "c027", "c029", "c032", "c046", "c047", "c048", "c051", "c052", "c059", "c070", "c072", "c076", "c078", "c084", "c085", "c087", "c088", "c092", "c093", "c094", "c096", "c097", "c115", "c122", "c123", "c124", "c125", "c131", "c132", "c134", "c135", "c145", "c149", "c150", "c151", "c152", "c153", "c154"], "min_seconds": 4, "clip_seconds": 20, "clips": 400, "scenes": {"Kitchen": "kitchen", "Pantry": "kitchen", "Dining room": "kitchen", "Bedroom": "bedroom", "Home Office / Study (A room in a house used for work)": "study"}}
   ],
   "chores": [
     {
@@ -73,9 +85,10 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 1,
-      "min_active_seconds": 45,
+      "verification_mode": "manual",
+      "_why_manual": "QA 6 December, slice B: after retraining with Charades-Ego its test F1 was 0.23, more than 0.10 under the model's macro-F1 of 0.39 (the plan's 'well below the average'). A parent checks it until the team's own recordings lift it; then set verification_mode back to lstm with a model_class and min_active_seconds 45, and retrain.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "medium",
       "formerly": [],
       "sources": [
@@ -94,9 +107,10 @@
       "max_age": 10,
       "points": 3,
       "difficulty": "easy",
-      "verification_mode": "lstm",
-      "model_class": 2,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "_why_manual": "QA 6 December, slice B: after retraining with Charades-Ego its test F1 was 0.00, more than 0.10 under the model's macro-F1 of 0.39 (the plan's 'well below the average'). A parent checks it until the team's own recordings lift it; then set verification_mode back to lstm with a model_class and min_active_seconds 30, and retrain.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "medium",
       "formerly": [],
       "sources": [
@@ -115,9 +129,10 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 3,
-      "min_active_seconds": 30,
+      "verification_mode": "manual",
+      "_why_manual": "QA 6 December, slice B: after retraining with Charades-Ego its test F1 was 0.17, more than 0.10 under the model's macro-F1 of 0.39 (the plan's 'well below the average'). A parent checks it until the team's own recordings lift it; then set verification_mode back to lstm with a model_class and min_active_seconds 30, and retrain.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "strong",
       "formerly": [],
       "sources": [
@@ -137,7 +152,7 @@
       "points": 5,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 4,
+      "model_class": 1,
       "min_active_seconds": 40,
       "evidence": "medium",
       "formerly": ["Clear the table"],
@@ -158,7 +173,7 @@
       "points": 4,
       "difficulty": "medium",
       "verification_mode": "lstm",
-      "model_class": 5,
+      "model_class": 2,
       "min_active_seconds": 30,
       "evidence": "medium",
       "formerly": [],
@@ -200,9 +215,10 @@
       "max_age": 10,
       "points": 5,
       "difficulty": "medium",
-      "verification_mode": "lstm",
-      "model_class": 6,
-      "min_active_seconds": 45,
+      "verification_mode": "manual",
+      "_why_manual": "QA 6 December, slice B: after retraining with Charades-Ego its test F1 was 0.11, more than 0.10 under the model's macro-F1 of 0.39 (the plan's 'well below the average'). A parent checks it until the team's own recordings lift it; then set verification_mode back to lstm with a model_class and min_active_seconds 45, and retrain.",
+      "model_class": null,
+      "min_active_seconds": null,
       "evidence": "medium",
       "formerly": [],
       "sources": [
@@ -310,7 +326,7 @@
       "points": 6,
       "difficulty": "hard",
       "verification_mode": "lstm",
-      "model_class": 7,
+      "model_class": 3,
       "min_active_seconds": 40,
       "evidence": "medium",
       "formerly": ["Clean the bathroom sink"],
@@ -544,7 +560,7 @@
       "points": 1,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 8,
+      "model_class": 4,
       "min_active_seconds": 10,
       "evidence": "medium",
       "formerly": [],

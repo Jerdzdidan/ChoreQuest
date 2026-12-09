@@ -117,7 +117,7 @@ def main():
             if not len(times):
                 return None
             return p.fast_done_time(times, probs[:, target], activity, t["min_probability"], 0.0,
-                                    t["min_seconds"], t["gap_seconds"])
+                                    t["min_seconds"], t["gap_seconds"], p.leading(probs, target, t["chore_must_lead"]))
 
         false = sum(done(s) is not None for s in idle)
         times = [done(s) for s in work]

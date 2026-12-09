@@ -16,6 +16,10 @@ Sources come in two kinds:
   own: ml/labels/homer_v2/segments.csv (video_id, start, end, chore_key, from
   10_label_homer.py). When that file is present, every chore_key in it must be
   a chore in the manifest, and the segments per chore are counted.
+
+"other" may also come from Charades-Ego: its action classes (c000 to c156)
+that are no chore, the shortest and longest clip, how many clips, and a map
+from its rooms to the scene head's.
 """
 import csv
 import json
@@ -27,6 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MANIFEST = os.path.join(HERE, "chore_manifest.json")
 LABELS = os.path.join(HERE, "labels")
 SEGMENTS = os.path.join(LABELS, "homer_v2", "segments.csv")
+CHARADES_CLASS = re.compile(r"^c(0\d\d|1[0-4]\d|15[0-6])$")
 
 LOCATIONS = {"kitchen", "bedroom", "study", "outdoor", "other"}
 DIFFICULTIES = {"easy", "medium", "hard"}
@@ -149,6 +154,23 @@ def check(manifest):
         dataset = source.get("dataset")
         if dataset not in datasets:
             say(f"source dataset {dataset!r} is not in the dataset list")
+        rooms = {c["location"] for c in manifest.get("chores", [])}
+        for room in (source.get("scenes") or {}).values():
+            if room not in rooms:
+                say(f"scene {room!r} is not a place any chore has, so the scene head has no such class")
+        if dataset == "charades_ego":
+            listed = source.get("classes")
+            if not (isinstance(listed, list) and listed):
+                say("a Charades-Ego source of 'other' needs classes")
+            for label in listed or []:
+                if not (isinstance(label, str) and CHARADES_CLASS.match(label)):
+                    say(f"Charades has no action class {label!r} (c000 to c156)")
+            for field in ("min_seconds", "clip_seconds", "clips"):
+                if not (isinstance(source.get(field), (int, float)) and source[field] > 0):
+                    say(f"{field} must be a number above 0")
+            if (source.get("min_seconds") or 0) > (source.get("clip_seconds") or 0):
+                say("min_seconds cannot be more than clip_seconds")
+            continue
         if dataset == "homer_v2":
             codes = source.get("category_codes")
             if not (isinstance(codes, list) and codes and all(isinstance(c, str) and c for c in codes)):

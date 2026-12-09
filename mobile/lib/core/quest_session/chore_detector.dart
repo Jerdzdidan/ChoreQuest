@@ -7,6 +7,8 @@ class DetectorSignal {
     required this.targetProbability,
     required this.activity,
     this.topClass,
+    this.targetLeads,
+    this.room,
   });
 
   /// When, counted from the moment the session started.
@@ -21,6 +23,15 @@ class DetectorSignal {
   /// The class the model thought most likely, for the evidence; null when
   /// the detector does not say.
   final int? topClass;
+
+  /// Whether the assigned chore was the model's top guess, ahead of every
+  /// other chore and of "not doing a chore"; null when the detector does
+  /// not say.
+  final bool? targetLeads;
+
+  /// The room the model thought it saw (bedroom, kitchen, outdoor, study or
+  /// other); null when the detector does not say.
+  final String? room;
 }
 
 /// Turns what the camera sees into [DetectorSignal]s for the session.
@@ -46,6 +57,14 @@ abstract class ChoreDetector {
 
   /// One signal at a time, in order, until [stop].
   Stream<DetectorSignal> get signals;
+
+  /// The model's class for the chore with this catalogue key, found by the
+  /// key in the model's own class list rather than taken from the number
+  /// the server sends, so a catalogue older or newer than the model can
+  /// never point it at another chore's output (QA, 6 December 2026). Null
+  /// when the model does not know the chore, or knows it only as "not
+  /// doing a chore": the quest then goes to the parent.
+  int? classFor(String choreKey);
 
   /// Starts watching for the chore with this class.
   Future<void> start({required int targetClass});

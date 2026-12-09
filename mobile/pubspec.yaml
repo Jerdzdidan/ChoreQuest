@@ -43,3 +43,6 @@ flutter:
     # The movement model (LS-5), from ml/08_convert.py --install. Empty until
     # then: sessions run manual.
     - assets/models/
+    # Licences that must travel with the model, shown on the credits screen:
+    # Charades-Ego's, copied unchanged from the dataset's license.txt.
+    - assets/licences/

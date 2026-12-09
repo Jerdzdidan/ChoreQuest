@@ -23,6 +23,9 @@ class NoModelDetector implements ChoreDetector {
   Stream<DetectorSignal> get signals => const Stream.empty();
 
   @override
+  int? classFor(String choreKey) => null;
+
+  @override
   Future<void> start({required int targetClass}) async {}
 
   @override

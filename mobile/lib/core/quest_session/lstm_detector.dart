@@ -18,24 +18,27 @@ class ModelCard {
     required this.choreTo,
     required this.activityAt,
     required this.grid,
+    required this.otherClass,
   });
 
   /// Throws when the card does not describe a model this app can run.
   factory ModelCard.fromJson(Map<String, dynamic> json) {
     final outputs = json['outputs'] as Map<String, dynamic>;
     final chore = (outputs['chore'] as List).cast<int>();
+    final classes = (json['classes'] as List).cast<String>();
     final card = ModelCard(
       version: json['version'] as String,
       inputSize: json['input_size'] as int,
       framesPerSecond: json['frames_per_second'] as int,
       window: json['window'] as int,
       embedding: json['embedding'] as int,
-      classes: (json['classes'] as List).cast<String>(),
+      classes: classes,
       scenes: (json['scenes'] as List).cast<String>(),
       choreFrom: chore[0],
       choreTo: chore[1],
       activityAt: outputs['activity'] as int,
       grid: json['movement_energy_grid'] as int? ?? 16,
+      otherClass: json['other_class'] as int? ?? classes.indexOf('other'),
     );
     if (card.choreTo - card.choreFrom != card.classes.length || card.window < 1 || card.framesPerSecond < 1) {
       throw const FormatException('model_card.json does not match its own outputs');
@@ -51,9 +54,15 @@ class ModelCard {
 
   /// Every chore by model class, then "other".
   final List<String> classes;
+
+  /// The rooms the scene head tells apart, in its order.
   final List<String> scenes;
 
-  /// Where each head sits in temporal.tflite's one output vector.
+  /// The class that means "not doing a chore"; -1 when there is none.
+  final int otherClass;
+
+  /// Where each head sits in temporal.tflite's one output vector. The scene
+  /// head follows the activity score.
   final int choreFrom;
   final int choreTo;
   final int activityAt;
@@ -159,26 +168,44 @@ class TemporalCore {
   }
 
   /// The LSTM's output for the window just built, as a signal for the
-  /// chore with class [target]: the mean of the last [smoothing] outputs.
+  /// chore with class [target]: the mean of the last [smoothing] outputs,
+  /// with the top chore and the top room of that same mean.
   DetectorSignal decide(Float32List output, Duration at, int target) {
     _outputs.add(output);
     if (_outputs.length > smoothing) _outputs.removeAt(0);
     final chores = card.choreTo - card.choreFrom;
+    final rooms = card.scenes.length;
+    final sceneFrom = card.activityAt + 1;
     final mean = Float32List(chores);
+    final scene = Float32List(rooms);
     var activity = 0.0;
     for (final o in _outputs) {
       for (var c = 0; c < chores; c++) {
         mean[c] += o[card.choreFrom + c] / _outputs.length;
       }
       activity += o[card.activityAt] / _outputs.length;
+      for (var s = 0; s < rooms && sceneFrom + s < o.length; s++) {
+        scene[s] += o[sceneFrom + s] / _outputs.length;
+      }
     }
     var top = 0;
     for (var c = 1; c < chores; c++) {
       if (mean[c] > mean[top]) top = c;
     }
+    var room = 0;
+    for (var s = 1; s < rooms; s++) {
+      if (scene[s] > scene[room]) room = s;
+    }
     lastChores = mean;
     lastActivity = activity;
-    return DetectorSignal(at: at, targetProbability: mean[target], activity: activity, topClass: top);
+    return DetectorSignal(
+      at: at,
+      targetProbability: mean[target],
+      activity: activity,
+      topClass: top,
+      targetLeads: top == target,
+      room: rooms == 0 ? null : card.scenes[room],
+    );
   }
 }
 
@@ -216,6 +243,12 @@ class LstmDetector implements ChoreDetector {
 
   @override
   Stream<DetectorSignal> get signals => _signals.stream;
+
+  @override
+  int? classFor(String choreKey) {
+    final index = card.classes.indexOf(choreKey);
+    return index < 0 || index == card.otherClass ? null : index;
+  }
 
   @override
   Future<void> start({required int targetClass}) async {

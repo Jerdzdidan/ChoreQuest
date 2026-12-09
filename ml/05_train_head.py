@@ -7,8 +7,10 @@ The CNN stays frozen (04 already ran it). On every window of the training split:
 - chore head: every chore plus "other"; label smoothing 0.1, class weights so
   thin chores count as much as common ones;
 - activity head: is this task-like movement (1 for a chore clip, 0 for "other");
-- scene head: the chore's place on the quest map (kitchen, bedroom, ...), not
-  trained on "other" clips, which have no one place.
+- scene head: the room (kitchen, bedroom, ...): the clip's own scene column
+  where its source names one (EPIC is all kitchen, Charades-Ego and HomER
+  name theirs), else the chore's place on the quest map; a clip with no
+  known room is not trained on it.
 
 AdamW at about 1e-3. After each epoch the validation macro-F1 of the chore head
 is printed, and training stops when it has not improved for --patience epochs.

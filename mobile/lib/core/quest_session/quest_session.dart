@@ -51,7 +51,12 @@ enum ManualReason {
   noStrap('no_strap'),
 
   /// The phone has no back camera, so nothing can see the child's hands.
-  noBackCamera('no_back_camera');
+  noBackCamera('no_back_camera'),
+
+  /// The catalogue says the model checks this chore, but the model on the
+  /// phone has no class with its key: a catalogue newer or older than the
+  /// model.
+  choreNotInModel('chore_not_in_model');
 
   const ManualReason(this.key);
 

@@ -73,6 +73,7 @@ Map<String, Object?> buildEvidence({
     'model_unavailable': session.modelUnavailable,
     'no_strap': session.manualReason == ManualReason.noStrap,
     'no_back_camera': session.manualReason == ManualReason.noBackCamera,
+    'chore_not_in_model': session.manualReason == ManualReason.choreNotInModel,
     'phone_model': phoneModel,
     'started_at': session.startedAt?.toUtc().toIso8601String(),
     'finished_at': session.finishedAt?.toUtc().toIso8601String(),

@@ -1,24 +1,25 @@
 {
-  "_about": "The movement model's thresholds (BE-6), served at GET /api/model-config and read by every phone at app open. ml/07_calibrate.py (M7) rewrites this file after calibration; until then these are starting points. Change a number here and the Done gate changes on the next app open, with no new APK. Bump version whenever anything changes.",
-  "version": "calibrated-20261205-1212",
+  "_about": "The movement model's thresholds (BE-6), served at GET /api/model-config and read by every phone at app open. ml/07_calibrate.py (M7) rewrites this file after calibration; until then these are starting points. Change a number here and the Done gate changes on the next app open, with no new APK. Two switches decide which moments count, in defaults or per chore: chore_must_lead (true: the chore must be the model's top guess, ahead of every other chore and of 'other'; it only matters below a min_probability of 0.5) and, per chore only, rooms (a list such as [\"kitchen\"]: the model's room guess must be one of them; off when absent). Bump version whenever anything changes.",
+  "version": "calibrated-20261209-0045",
   "model": {
     "backbone": "backbone.tflite",
     "temporal": "temporal.tflite",
     "input_size": 192,
     "frames_per_second": 4,
     "window": 16,
-    "other_class": 9,
-    "temperature": 1.08
+    "other_class": 5,
+    "temperature": 0.92
   },
   "defaults": {
     "min_probability": 0.6,
     "min_activity": 0.3,
     "min_seconds": 30,
-    "gap_seconds": 8
+    "gap_seconds": 8,
+    "chore_must_lead": true
   },
   "chores": {
     "wash_the_dishes": {
-      "min_probability": 0.4,
+      "min_probability": 0.65,
       "min_activity": 0.8
     }
   },

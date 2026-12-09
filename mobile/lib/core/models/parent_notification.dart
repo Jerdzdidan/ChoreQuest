@@ -16,7 +16,9 @@ enum NotificationPriority {
   /// An older single photo the automatic check left to a grown-up.
   review,
 
-  /// An older single photo approved automatically.
+  /// Approved automatically: an older single photo, or a quest session whose
+  /// evidence was strong for a chore switched on for that. The parent can
+  /// still undo it.
   approved,
 
   /// An older single photo sent back automatically.

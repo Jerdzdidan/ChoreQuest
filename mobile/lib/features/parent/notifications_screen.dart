@@ -176,7 +176,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     NotificationPriority.review => item.waitsForReview
         ? (Icons.flag_rounded, 'Needs your review', colors.review)
         : (Icons.flag_outlined, 'You checked it', neutral),
-    NotificationPriority.approved => (Icons.check_circle_outline_rounded, 'Approved automatically', colors.approved),
+    NotificationPriority.approved => (
+        Icons.check_circle_outline_rounded,
+        item.submission.isSession ? 'Approved by the checker' : 'Approved automatically',
+        colors.approved,
+      ),
     NotificationPriority.sentBack => (Icons.undo_rounded, 'Sent back automatically', neutral),
   };
 }

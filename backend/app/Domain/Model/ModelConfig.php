@@ -7,8 +7,8 @@ use RuntimeException;
 /**
  * The movement model's thresholds (BE-6): the minimum class probability and
  * seconds of matching movement before Done appears, per chore with defaults,
- * the bands that grade a session's evidence for the parent, and the longest
- * an alarm may ring.
+ * the bands that grade a session's evidence for the parent, which chores a
+ * strong session approves by itself, and the longest an alarm may ring.
  *
  * Read from resources/model_config.json, which the calibration script
  * writes (M7). They are not per-child settings: they live with the model,
@@ -69,6 +69,21 @@ final class ModelConfig
             'active_seconds' => (int) ($bands['active_seconds'] ?? 20),
             'scene_change' => (float) ($bands['scene_change'] ?? 0.1),
         ];
+    }
+
+    /**
+     * Whether a session of this chore with strong evidence is approved
+     * without waiting for a parent (QA 6 December, slice C). Per chore
+     * only, never in defaults, and off unless the file says exactly true:
+     * a chore earns it by passing its check on a real phone.
+     */
+    public static function autoApproves(?string $choreKey): bool
+    {
+        if ($choreKey === null) {
+            return false;
+        }
+
+        return (self::all()['chores'][$choreKey]['auto_approve'] ?? false) === true;
     }
 
     public static function maxRingMinutes(): int

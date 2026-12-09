@@ -7,6 +7,7 @@ use App\Domain\Progress\BadgeService;
 use App\Domain\Family\FamilyQuestService;
 use App\Domain\Verification\ConfidenceRouter;
 use App\Domain\Verification\Decision;
+use App\Domain\Verification\UprightPhoto;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
 use App\Models\Submission;
@@ -88,6 +89,7 @@ class SubmissionController extends Controller
         $routing = $this->router->route($label, $confidence, $rule->confidence_high, $rule->confidence_low);
 
         $path = $request->file('photo')->store("submissions/{$child->id}", 'local');
+        UprightPhoto::fix(Storage::disk('local')->path($path));
 
         $submission = $child->submissions()->create([
             'assignment_id' => $assignment->id,

@@ -113,6 +113,7 @@ class QuestSessionController extends ChangeNotifier {
   StreamSubscription<DetectorSignal>? _signals;
   var _paused = false;
   var _disposed = false;
+  var _reopening = false;
 
   SessionState get state => session.state;
 
@@ -166,12 +167,27 @@ class QuestSessionController extends ChangeNotifier {
     return false;
   }
 
-  /// Try the camera again after a problem; the session carries on where it
-  /// was.
+  /// Try the camera again after a problem. The camera is opened afresh and
+  /// the session carries on with the step that failed (QA, 6 December 2026).
   Future<void> retryCamera() async {
-    if (!await _open()) return;
+    if (_reopening) return;
+    _reopening = true;
+    try {
+      if (!await _open()) return;
+      await _carryOn();
+    } finally {
+      _reopening = false;
+    }
+  }
+
+  /// Picks the session up after the camera was opened again: the Before
+  /// photo if it was never taken, the After photo if Done was tapped but
+  /// none was saved, or the frames again while the model watches.
+  Future<void> _carryOn() async {
     if (state == SessionState.starting) {
       await _captureBefore();
+    } else if (state == SessionState.capturingAfter) {
+      await _takeAfter();
     } else if (_watching) {
       await camera.startFrames(_onFrame);
     }
@@ -230,28 +246,26 @@ class QuestSessionController extends ChangeNotifier {
   /// The child tapped Done: the frames stop and the After photo is taken.
   Future<void> done() async {
     if (!session.showsDone || busy) return;
-    busy = true;
     session.done();
-    _changed();
-    try {
-      await camera.stopFrames();
-      afterPath = await camera.takeStill();
-      session.afterCaptured();
-    } on Object {
-      problem = CameraProblem.failed;
-    } finally {
-      busy = false;
-      _changed();
-    }
+    await _takeAfter();
   }
 
   /// From the review: take After again.
   Future<void> retakeAfter() async {
     if (state != SessionState.reviewing || busy) return;
-    busy = true;
     session.retakeAfter();
+    await _takeAfter();
+  }
+
+  /// Takes the After photo, with the frames stopped as the camera requires.
+  /// A failure leaves the session at capturingAfter, where Try again takes
+  /// it once more.
+  Future<void> _takeAfter() async {
+    if (busy) return;
+    busy = true;
     _changed();
     try {
+      await camera.stopFrames();
       afterPath = await camera.takeStill();
       session.afterCaptured();
     } on Object {
@@ -321,11 +335,7 @@ class QuestSessionController extends ChangeNotifier {
     if (!_paused) return;
     _paused = false;
     if (!await _open()) return;
-    if (state == SessionState.starting) {
-      await _captureBefore();
-    } else if (_watching) {
-      await camera.startFrames(_onFrame);
-    }
+    await _carryOn();
   }
 
   @override

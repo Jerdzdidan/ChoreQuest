@@ -292,7 +292,8 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
 
 /// Before a quest the model checks (CAM-3): the phone goes on a head or
 /// chest strap, so the back camera sees the child's hands. Without one the
-/// quest still goes ahead, and the grown-up judges from the photos.
+/// child holds the phone, the model still watches, and Done waits for the
+/// chore all the same (QA, 16 December 2026).
 class _StrapStep extends StatelessWidget {
   const _StrapStep({required this.onAnswer});
 
@@ -332,7 +333,7 @@ class _StrapStep extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               Text(
-                'No strap? You can still do your quest. Your grown-up will check your Before and After photos.',
+                'No strap? Hold the phone so it can see your hands while you do your quest.',
                 textAlign: TextAlign.center,
                 style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -366,6 +367,14 @@ class _SessionBar extends StatelessWidget {
       SessionState.capturingAfter => 'Hold still for your After photo',
       _ => '',
     };
+    // Why a quest the model checks is not being watched, so nobody has to
+    // guess why Done came straight away.
+    final why = switch (controller.session.manualReason) {
+      null => null,
+      ManualReason.modelUnavailable => "The quest checker couldn't start on this phone.",
+      ManualReason.choreNotInModel => "The quest checker doesn't know this quest yet.",
+      ManualReason.noBackCamera => "This phone's back camera can't watch your quest.",
+    };
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
@@ -387,6 +396,14 @@ class _SessionBar extends StatelessWidget {
               style: text.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
             ),
           ),
+          if (why != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              '$why Your grown-up will check your photos.',
+              textAlign: TextAlign.center,
+              style: text.bodyMedium?.copyWith(color: Colors.white70),
+            ),
+          ],
           const SizedBox(height: 16),
           SizedBox(
             height: 96,

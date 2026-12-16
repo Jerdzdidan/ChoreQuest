@@ -42,13 +42,11 @@ enum SessionState {
 /// alone (a custom chore, or no model on the phone).
 enum CheckMode { motion, manual }
 
-/// Why a quest the model checks went manual.
+/// Why a quest the model checks went manual. No strap is not one: a held
+/// phone is still watched (QA, 16 December 2026).
 enum ManualReason {
   /// No model on the phone, or it failed.
   modelUnavailable('model_unavailable'),
-
-  /// The child started without the phone on a strap (CAM-3).
-  noStrap('no_strap'),
 
   /// The phone has no back camera, so nothing can see the child's hands.
   noBackCamera('no_back_camera'),
@@ -207,7 +205,7 @@ class QuestSession {
   }
 
   /// The model cannot watch this time: no model on the phone or it failed
-  /// (LS-5), no strap (CAM-3), or no back camera. The session goes on as a
+  /// (LS-5), a chore the model does not know, or no back camera. The session goes on as a
   /// manual one rather than leaving the child unable to finish, and the
   /// grown-up judges from the Before and After photos.
   void goManual([ManualReason reason = ManualReason.modelUnavailable]) {

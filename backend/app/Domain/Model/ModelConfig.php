@@ -86,6 +86,22 @@ final class ModelConfig
         return (self::all()['chores'][$choreKey]['auto_approve'] ?? false) === true;
     }
 
+    /**
+     * Whether the phone watches this chore in a quest session (QA, 16
+     * December 2026). Per chore only, and on unless the file says exactly
+     * false. Off hands a chore the model still knows, but detects too
+     * poorly to rely on, to parents: the app treats it as parent-checked
+     * from the start, without retraining or renumbering the model.
+     */
+    public static function watches(?string $choreKey): bool
+    {
+        if ($choreKey === null) {
+            return true;
+        }
+
+        return (self::all()['chores'][$choreKey]['watched'] ?? true) !== false;
+    }
+
     public static function maxRingMinutes(): int
     {
         return (int) (self::all()['max_ring_minutes'] ?? 10);

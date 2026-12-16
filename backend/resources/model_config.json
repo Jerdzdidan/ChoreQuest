@@ -1,6 +1,6 @@
 {
-  "_about": "The movement model's thresholds (BE-6), served at GET /api/model-config and read by every phone at app open. ml/07_calibrate.py (M7) rewrites this file after calibration; until then these are starting points. Change a number here and the Done gate changes on the next app open, with no new APK. Two switches decide which moments count, in defaults or per chore: chore_must_lead (true: the chore must be the model's top guess, ahead of every other chore and of 'other'; it only matters below a min_probability of 0.5) and, per chore only, rooms (a list such as [\"kitchen\"]: the model's room guess must be one of them; off when absent). One more switch, per chore only: auto_approve (true: a session of that chore the model watched, with every evidence figure measured and at or over evidence_bands and nothing in doubt, is approved at once without waiting for a parent, who can still undo it; off when absent, and turned on for a chore only after it has passed its check on a real phone). Bump version whenever anything changes.",
-  "version": "calibrated-20261209-0045",
+  "_about": "The movement model's thresholds (BE-6), served at GET /api/model-config and read by every phone at app open. ml/07_calibrate.py (M7) rewrites this file after calibration; until then these are starting points. Change a number here and the Done gate changes on the next app open, with no new APK. Two switches decide which moments count, in defaults or per chore: chore_must_lead (true: the chore must be the model's top guess, ahead of every other chore and of 'other'; it only matters below a min_probability of 0.5) and, per chore only, rooms (a list such as [\"kitchen\"]: the model's room guess must be one of them; off when absent). One more switch, per chore only: auto_approve (true: a session of that chore the model watched, with every evidence figure measured and at or over evidence_bands and nothing in doubt, is approved at once without waiting for a parent, who can still undo it; off when absent, and turned on for a chore only after it has passed its check on a real phone). And one more, per chore only: watched (false: the phone does not watch the chore and a parent checks it from the photos, while the model and the catalogue still know it; on when absent; turned off for a chore the model detects too poorly to rely on, with _why_not_watched saying so). Bump version whenever anything changes.",
+  "version": "calibrated-20261209-0045-watched",
   "model": {
     "backbone": "backbone.tflite",
     "temporal": "temporal.tflite",
@@ -21,6 +21,14 @@
     "wash_the_dishes": {
       "min_probability": 0.65,
       "min_activity": 0.8
+    },
+    "put_away_the_groceries": {
+      "watched": false,
+      "_why_not_watched": "QA 16 December: test F1 0.31, under 0.60 (ml/artifacts/chapter4/recognition_per_chore.csv). It found 1 in 5 groceries windows, and the Done replay missed its one work session. A parent checks it until more clips lift it; then delete this entry."
+    },
+    "throw_rubbish_in_the_bin": {
+      "watched": false,
+      "_why_not_watched": "QA 16 December: test F1 0.38, under 0.60 (ml/artifacts/chapter4/recognition_per_chore.csv). Only 31% of the moments it called rubbish were rubbish; 107 table-wiping windows were taken for it. A parent checks it until more clips lift it; then delete this entry."
     }
   },
   "evidence_bands": {

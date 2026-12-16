@@ -82,8 +82,9 @@ class QuestSessionController extends ChangeNotifier {
   final String? phoneModel;
 
   /// The child said the phone is strapped on (CAM-3). Without a strap the
-  /// model may not see the chore, so a quest it checks goes manual and the
-  /// grown-up judges from the Before and After photos.
+  /// child holds the phone and the model still watches: Done waits for the
+  /// chore as it does on a strap. The evidence says no_strap, so the session
+  /// always waits for a grown-up (QA, 16 December 2026).
   final bool strapped;
 
   /// The longest to wait for a steady picture before taking Before anyway.
@@ -152,10 +153,9 @@ class QuestSessionController extends ChangeNotifier {
     final key = assignment.chore.key;
     _target = session.mode == CheckMode.motion && key != null ? detector.classFor(key) : null;
     if (session.mode == CheckMode.motion && _target == null) session.goManual(ManualReason.choreNotInModel);
-    if (session.mode == CheckMode.motion && !strapped) session.goManual(ManualReason.noStrap);
     _changed();
     if (!await _open()) return;
-    // Only the back camera, on a strap, sees the child's hands.
+    // Only the back camera, strapped on or held, sees the child's hands.
     if (session.mode == CheckMode.motion && !camera.isBack) session.goManual(ManualReason.noBackCamera);
     await _captureBefore();
   }
@@ -302,6 +302,7 @@ class QuestSessionController extends ChangeNotifier {
       sceneChangeScore: await _sceneChange(),
       meanModelMs: detector.meanModelMs,
       phoneModel: phoneModel,
+      strapped: strapped,
     );
     outcome = await sendPackage(SessionPackage(
       clientToken: clientToken,

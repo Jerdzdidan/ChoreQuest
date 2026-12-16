@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
@@ -71,7 +72,9 @@ class LstmModels {
         throw const FormatException('the model files do not match model_card.json');
       }
       return LstmModels(card, backbone, temporal);
-    } catch (_) {
+    } catch (e) {
+      // Said in the phone's log, so a session that ran manual can be traced.
+      debugPrint('ChoreQuest: the movement model did not load: $e');
       return null;
     }
   }

@@ -7,6 +7,7 @@ use App\Domain\Progress\BadgeService;
 use App\Domain\Family\FamilyQuestService;
 use App\Domain\Verification\ConfidenceRouter;
 use App\Domain\Verification\Decision;
+use App\Domain\Verification\PretendModel;
 use App\Domain\Verification\UprightPhoto;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
@@ -85,8 +86,17 @@ class SubmissionController extends Controller
         $label = $modelVerifiable ? ($data['label'] ?? null) : null;
         $confidence = $modelVerifiable ? ($data['confidence'] ?? null) : null;
 
+        // A debug build's pretend checker (or a result naming no model) is
+        // routed as no verdict: a person decides. Its label is still kept.
+        $pretend = PretendModel::is($data['model_version'] ?? null);
+
         $rule = $child->rule();
-        $routing = $this->router->route($label, $confidence, $rule->confidence_high, $rule->confidence_low);
+        $routing = $this->router->route(
+            $pretend ? null : $label,
+            $pretend ? null : $confidence,
+            $rule->confidence_high,
+            $rule->confidence_low,
+        );
 
         $path = $request->file('photo')->store("submissions/{$child->id}", 'local');
         UprightPhoto::fix(Storage::disk('local')->path($path));

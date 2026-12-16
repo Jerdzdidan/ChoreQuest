@@ -538,6 +538,8 @@ List<String> evidenceFlags(Submission s) {
   if (e == null) return const [];
   return [
     if (e.cameraFlipped) 'Camera was flipped',
+    // A manual session says so in its banner; a watched one says it here.
+    if (e.noStrap && s.mode != SessionMode.manual) 'The phone was held, not strapped on',
     if ((e.sessionSeconds ?? 60) < 60) 'Very short session',
     if (e.cameraFallback) "The third-party camera wasn't connected",
     if (e.sceneFits == false) "The room doesn't look like this chore's place",

@@ -106,6 +106,11 @@ class ChoreTemplateController extends Controller
 
     public static function payloadFor(ChoreTemplate $t): array
     {
+        // What the phone acts on is whether the model checks the chore now,
+        // not only what the catalogue says: a chore the model config has
+        // stopped watching goes out as manual, with no class.
+        $motion = $t->isMotionChecked();
+
         return [
             'id' => $t->id,
             'key' => $t->key,
@@ -123,9 +128,9 @@ class ChoreTemplateController extends Controller
             'model_verifiable' => $t->isModelVerifiable(),
             // Phase 4: lstm when the movement model checks it in the quest
             // session, manual when only the parent does.
-            'verification_mode' => $t->verification_mode,
-            'model_class' => $t->model_class,
-            'min_active_seconds' => $t->min_active_seconds,
+            'verification_mode' => $motion ? ChoreTemplate::MODE_LSTM : ChoreTemplate::MODE_MANUAL,
+            'model_class' => $motion ? $t->model_class : null,
+            'min_active_seconds' => $motion ? $t->min_active_seconds : null,
             'is_custom' => $t->is_custom,
             'retired' => $t->isRetired(),
         ];

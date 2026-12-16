@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Model\ModelConfig;
 use App\Domain\Progress\Difficulty;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -67,10 +68,16 @@ class ChoreTemplate extends Model
         return $this->retired_at !== null;
     }
 
-    /** Whether the movement model checks this chore in a quest session. */
+    /**
+     * Whether the movement model checks this chore in a quest session: the
+     * catalogue says so, and the model config has not switched the chore's
+     * watching off (ModelConfig::watches).
+     */
     public function isMotionChecked(): bool
     {
-        return $this->verification_mode === self::MODE_LSTM && $this->model_class !== null;
+        return $this->verification_mode === self::MODE_LSTM
+            && $this->model_class !== null
+            && ModelConfig::watches($this->key);
     }
 
     public function suitsAge(int $age): bool

@@ -13,6 +13,8 @@ namespace App\Domain\Verification;
  * - the chore's auto_approve switch in the model config is on. It is off
  *   until the chore has passed its check on a real phone;
  * - the phone watched for this chore: the evidence names the same key;
+ * - a real model watched: the evidence names its version, and it is not a
+ *   debug build's fake detector (PretendModel);
  * - the evidence is strong: class probability, seconds of matching
  *   movement and scene change are each measured and at or over their
  *   bands, the same bands under which a parent sees "Check carefully";
@@ -55,6 +57,13 @@ final class EvidenceRouter
         }
 
         if (($evidence['chore_key'] ?? null) !== $choreKey) {
+            return Routing::PENDING_REVIEW;
+        }
+
+        // A tester chose what the fake detector reported: never approved by
+        // the machine.
+        $version = $evidence['model_version'] ?? null;
+        if (! is_string($version) || PretendModel::is($version)) {
             return Routing::PENDING_REVIEW;
         }
 

@@ -22,8 +22,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
- * POST /quest-sessions (BE-2), child only: a finished live quest session,
- * Before and After photos and the evidence summary.
+ * POST /quest-sessions (BE-2), for a child, or the phone's alarm ticket for
+ * them when the quest was started from its ringing alarm: a finished live
+ * quest session, Before and After photos and the evidence summary.
  *
  * Stored as one submission, the row XP, streaks, badges, family quests and
  * the ledger already read. It arrives pending, routing pending_review, the
@@ -142,7 +143,12 @@ class SessionController extends Controller
             ModelConfig::evidenceBands(),
         );
 
-        if ($routing === Routing::AUTO_APPROVED) {
+        // Sent with the phone's alarm ticket, from a quest started on the
+        // ring screen with no PIN (QA, 16 December 2026): nothing showed it
+        // was the child, so a parent always decides, whatever the evidence.
+        $byTicket = ! $child->tokenCan('child');
+
+        if ($routing === Routing::AUTO_APPROVED && ! $byTicket) {
             $submission = $this->approve($submission);
         }
 

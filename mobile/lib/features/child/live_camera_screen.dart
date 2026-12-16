@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/alarm/alarm_ticket_api.dart';
 import '../../core/alarm/quest_alarm_hold.dart';
+import '../../core/app_lock/app_lock_platform.dart';
 import '../../core/models/chore.dart';
 import '../../core/quest_session/frame_prep.dart';
 import '../../core/quest_session/model_config.dart';
@@ -34,9 +35,16 @@ import 'submission_sender.dart';
 /// The words stay encouraging throughout: the child never sees a score or a
 /// failure message.
 class QuestSessionScreen extends ConsumerStatefulWidget {
-  const QuestSessionScreen({super.key, required this.assignment});
+  const QuestSessionScreen({super.key, required this.assignment, this.alarmToken});
 
   final Assignment assignment;
+
+  /// Started from its ringing alarm (QA, 16 December 2026): the token the
+  /// quest is sent with, the child's own when they are signed in here, else
+  /// the phone's alarm ticket for them, so no PIN is asked. When the child
+  /// finishes or leaves, the phone goes to its home screen rather than into
+  /// the app. Null for a quest started from the child's list.
+  final String? alarmToken;
 
   @override
   ConsumerState<QuestSessionScreen> createState() => _QuestSessionScreenState();
@@ -114,12 +122,20 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
       return;
     }
     final stopAlarm = ref.read(alarmStopperProvider);
+    final alarmToken = widget.alarmToken;
+    final send = alarmToken == null
+        ? ref.read(sessionSenderProvider)
+        : sessionSenderWith(
+            queue: ref.read(uploadQueueProvider),
+            sync: ref.read(uploadSyncProvider(alarmToken)),
+            childId: widget.assignment.childId,
+          );
     final controller = QuestSessionController(
       assignment: widget.assignment,
       camera: ref.read(sessionCameraProvider)(widget.assignment),
       detector: detector,
       thresholds: config.thresholdsFor(chore.key, catalogueMinSeconds: chore.minActiveSeconds),
-      sendPackage: ref.read(sessionSenderProvider),
+      sendPackage: send,
       onStopAlarm: () => stopAlarm(widget.assignment),
       prep: prep,
       strapped: strapped,
@@ -152,7 +168,12 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => SubmissionResultScreen(assignment: widget.assignment, outcome: outcome, fromSession: true),
+          builder: (_) => SubmissionResultScreen(
+            assignment: widget.assignment,
+            outcome: outcome,
+            fromSession: true,
+            alarmToken: widget.alarmToken,
+          ),
         ),
       );
     });
@@ -209,7 +230,12 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
       );
       if (leave != true || !mounted) return;
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (widget.alarmToken != null) {
+      await leaveQuestFromAlarm(context, ref);
+    } else {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -286,6 +312,21 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
   }
 }
 
+/// The end of a quest started from its alarm, finished or left: the phone
+/// goes to its home screen, behind the lock screen when it was locked, and
+/// the quest's page closes, so nobody lands in the app from a ring (QA, 16
+/// December 2026). The home screen comes first, so whatever is under the
+/// quest is never shown on the way out.
+Future<void> leaveQuestFromAlarm(BuildContext context, WidgetRef ref) async {
+  final navigator = Navigator.of(context);
+  try {
+    await ref.read(appLockPlatformProvider).goHome();
+  } catch (_) {
+    // No home screen to go to: the page still closes.
+  }
+  if (navigator.mounted) navigator.pop();
+}
+
 /// Before a quest the model checks (CAM-3): the phone goes on a head or
 /// chest strap, so the back camera sees the child's hands. Without one the
 /// child holds the phone, the model still watches, and Done waits for the
@@ -360,7 +401,9 @@ class _SessionBar extends StatelessWidget {
       SessionState.active => 'Keep going — I can see you!',
       SessionState.doneAvailable =>
         manual ? 'Do your quest, then tap Done.' : "Great job! Tap Done when you're finished.",
-      SessionState.capturingAfter => 'Hold still for your After photo',
+      SessionState.capturingAfter => controller.awaitingRetake
+          ? "Let's take your After photo again. Tap Retake when you're ready."
+          : 'Hold still for your After photo',
       _ => '',
     };
     // Why a quest the model checks is not being watched, so nobody has to
@@ -435,6 +478,23 @@ class _SessionBar extends StatelessWidget {
                             onPressed: controller.busy ? null : controller.done,
                             style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
                             child: const Text('Done', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                      // Back from the review for a new After photo: taken
+                      // when the child is ready, not at once.
+                      if (controller.awaitingRetake)
+                        SizedBox.square(
+                          dimension: 80,
+                          child: FilledButton(
+                            onPressed: controller.busy ? null : controller.takeAfterAgain,
+                            style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
+                            child: const Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.camera_alt_rounded, size: 28),
+                                Text('Retake', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                              ],
+                            ),
                           ),
                         ),
                     ],

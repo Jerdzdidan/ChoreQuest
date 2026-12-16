@@ -107,6 +107,10 @@ class QuestSessionController extends ChangeNotifier {
   /// A step that the screen should not interrupt is running.
   bool busy = false;
 
+  /// Back at the camera from the review, waiting for the child to tap
+  /// Retake. The last After photo stays until the new one is taken.
+  bool awaitingRetake = false;
+
   final _clock = Stopwatch();
   Duration? _lastFrame;
   Float32List? _beforeInput;
@@ -190,12 +194,13 @@ class QuestSessionController extends ChangeNotifier {
 
   /// Picks the session up after the camera was opened again: the Before
   /// photo if it was never taken, the After photo if Done was tapped but
-  /// none was saved, or the frames again while the model watches.
+  /// none was saved (a retake still waits for its tap), or the frames again
+  /// while the model watches.
   Future<void> _carryOn() async {
     if (state == SessionState.starting) {
       await _captureBefore();
     } else if (state == SessionState.capturingAfter) {
-      await _takeAfter();
+      if (!awaitingRetake) await _takeAfter();
     } else if (_watching) {
       await camera.startFrames(_onFrame);
     }
@@ -258,10 +263,20 @@ class QuestSessionController extends ChangeNotifier {
     await _takeAfter();
   }
 
-  /// From the review: take After again.
-  Future<void> retakeAfter() async {
+  /// From the review: back to the live camera for a new After photo, which
+  /// is taken when the child taps Retake ([takeAfterAgain]), not at once, so
+  /// they can line the picture up first (QA, 16 December 2026).
+  void retakeAfter() {
     if (state != SessionState.reviewing || busy) return;
     session.retakeAfter();
+    awaitingRetake = true;
+    _changed();
+  }
+
+  /// The child tapped Retake: the new After photo replaces the last.
+  Future<void> takeAfterAgain() async {
+    if (state != SessionState.capturingAfter || !awaitingRetake || busy) return;
+    awaitingRetake = false;
     await _takeAfter();
   }
 

@@ -22,6 +22,7 @@ import '../../core/schedule/schedule_store.dart';
 import '../../core/schedule/schedule_sync.dart';
 import '../../core/session/session.dart';
 import '../../core/session/session_controller.dart';
+import '../../core/uploads/upload_queue.dart';
 import 'child_providers.dart';
 import 'quest_session_controller.dart';
 import 'submission_sender.dart';
@@ -153,22 +154,38 @@ final sessionSenderProvider = Provider<Future<SendOutcome> Function(SessionPacka
   };
   return (package) async {
     if (me == null) return const Refused('Sign in again to send this quest.');
-    final queue = ref.read(uploadQueueProvider);
-    final sync = ref.read(uploadSyncProvider(me.token));
-    final upload = await queue.enqueueSession(
-      clientToken: package.clientToken,
+    final send = sessionSenderWith(
+      queue: ref.read(uploadQueueProvider),
+      sync: ref.read(uploadSyncProvider(me.token)),
       childId: me.id,
-      assignmentId: package.assignment.id,
-      choreName: package.assignment.chore.name,
-      sourceBeforePath: package.beforePath,
-      sourceAfterPath: package.afterPath,
-      evidence: package.evidence,
     );
-    final result = await sync.send(upload);
-    return switch (result.outcome) {
-      UploadOutcome.sent => Sent(result.submission!),
-      UploadOutcome.refused => Refused(result.message ?? 'This quest was not accepted.'),
-      UploadOutcome.waiting => Queued(result.message ?? 'No connection.'),
-    };
+    return send(package);
   };
 });
+
+/// Sends a finished session for [childId] through [sync], whose token is
+/// who sends it: the signed-in child's, or the phone's alarm ticket for a
+/// quest started from its alarm. Into the upload queue first, then up now if
+/// it can be; one that waits goes up at the child's next sign-in.
+Future<SendOutcome> Function(SessionPackage package) sessionSenderWith({
+  required UploadQueue queue,
+  required UploadSync sync,
+  required int childId,
+}) =>
+    (package) async {
+      final upload = await queue.enqueueSession(
+        clientToken: package.clientToken,
+        childId: childId,
+        assignmentId: package.assignment.id,
+        choreName: package.assignment.chore.name,
+        sourceBeforePath: package.beforePath,
+        sourceAfterPath: package.afterPath,
+        evidence: package.evidence,
+      );
+      final result = await sync.send(upload);
+      return switch (result.outcome) {
+        UploadOutcome.sent => Sent(result.submission!),
+        UploadOutcome.refused => Refused(result.message ?? 'This quest was not accepted.'),
+        UploadOutcome.waiting => Queued(result.message ?? 'No connection.'),
+      };
+    };

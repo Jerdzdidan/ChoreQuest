@@ -13,23 +13,10 @@ import '../../core/schedule/schedule_store.dart';
 import '../../core/schedule/schedule_sync.dart';
 import '../../core/session/session.dart';
 import '../../core/session/session_controller.dart';
-import '../auth/child_pin_screen.dart';
 import '../auth/household_api.dart';
 import '../child/live_camera_screen.dart';
 import '../child/quest_session_providers.dart';
 import 'alarm_ring_screen.dart';
-
-/// The quest a child chose Start the chore for on the ring screen before
-/// they had signed in: opened as soon as they have. The app is rebuilt for
-/// them when they sign in, so it is kept here, above it.
-final pendingQuestStartProvider = NotifierProvider<PendingQuestStart, int?>(PendingQuestStart.new);
-
-class PendingQuestStart extends Notifier<int?> {
-  @override
-  int? build() => null;
-
-  void set(int? assignmentId) => state = assignmentId;
-}
 
 /// A grown-up changed a quest on this phone: its alarms are armed again now,
 /// rather than at the next return to the app, so a quest due in a minute
@@ -47,8 +34,8 @@ void rearmAlarmsNow(WidgetRef ref) =>
 ///   alarm's own minute so a phone woken late does not ring longer. While a
 ///   child is doing a quest here, other alarms wait until they are done
 ///   (QuestAlarmHold).
-/// - Answers it: Start the chore opens the session, through the child's PIN
-///   when someone else (or no one) is signed in; Snooze and Stop for now
+/// - Answers it: Start the chore opens the session with no PIN, and the
+///   phone goes to its home screen when it ends; Snooze and Stop for now
 ///   quiet it and record the delay for the late-point rule.
 /// - Fetches every child's schedule and arms it at start and on each return
 ///   to the app (DV-3). A signed-in child's home does that for itself.
@@ -85,13 +72,9 @@ class _AlarmGateState extends ConsumerState<AlarmGate> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _navigator = Navigator.of(context);
-      // Before listening, so a ring still going does not open its ring
-      // screen over the session the child just signed in for.
-      await _takePending();
-      if (!mounted) return;
       _ringing = _alarms.backend.ringing.listen(_onRinging, onError: (_) {});
       _sync();
     });
@@ -150,19 +133,6 @@ class _AlarmGateState extends ConsumerState<AlarmGate> with WidgetsBindingObserv
     }
   }
 
-  /// Start the chore was pressed for a child who has now signed in.
-  Future<void> _takePending() async {
-    final id = ref.read(pendingQuestStartProvider);
-    if (id == null) return;
-    ref.read(pendingQuestStartProvider.notifier).set(null);
-    final me = _signedInChild;
-    if (me == null) return;
-    final found = ScheduleSync.find(await ref.read(scheduleSyncProvider).saved(), id);
-    if (!mounted || found == null || found.$2.childId != me.id) return;
-    _answered.add(id);
-    unawaited(_navigator!.push(MaterialPageRoute<void>(builder: (_) => QuestSessionScreen(assignment: found.$2))));
-  }
-
   Future<void> _onRinging(Set<int> ids) async {
     for (final id in _timeouts.keys.toList()) {
       if (!ids.contains(id)) _timeouts.remove(id)?.cancel();
@@ -217,7 +187,7 @@ class _AlarmGateState extends ConsumerState<AlarmGate> with WidgetsBindingObserv
         assignment: assignment,
         child: child,
         ringingSince: since,
-        onStart: () => _start(id, assignment, child),
+        onStart: () => _start(id, assignment),
         onSnooze: () => _putOff(id, assignment, QuestDelay.snoozed),
         onStop: () => _putOff(id, assignment, QuestDelay.stopped),
       ),
@@ -248,19 +218,23 @@ class _AlarmGateState extends ConsumerState<AlarmGate> with WidgetsBindingObserv
   }
 
   /// Start the chore: the alarm goes quiet at once, and the ring screen
-  /// gives way to the quest session for the child signed in, or to their
-  /// PIN for anyone else (or no one).
-  Future<String?> _start(int id, Assignment assignment, RosterChild child) async {
+  /// gives way to the quest session, with no PIN (QA, 16 December 2026): the
+  /// phone's own lock screen already stood in the way, and a second PIN for
+  /// the chore was one too many. The quest is sent with the signed-in
+  /// child's token, or else the phone's alarm ticket for the child, which
+  /// the server lets send a quest session; a parent always decides one sent
+  /// on a ticket. Finished or left, the phone goes to its home screen, never
+  /// into the app (leaveQuestFromAlarm).
+  Future<String?> _start(int id, Assignment assignment) async {
     final ring = _rings[id];
     if (ring == null || !ring.isActive) return null;
-    final signedIn = _signedInChild?.id == assignment.childId;
-    String? code;
-    if (!signedIn) {
-      code = await ref.read(sessionStoreProvider).readHouseholdCode();
-      if (!mounted) return null;
-      // Nothing can start here: it rings on, for Snooze or Stop.
-      if (code == null) return 'Ask a grown-up to sign in on this phone first.';
-    }
+    final me = _signedInChild;
+    final token = me != null && me.id == assignment.childId
+        ? me.token
+        : await ref.read(alarmTicketApiProvider).tokenFor(assignment.childId);
+    if (!mounted) return null;
+    // Nothing can be sent from here: it rings on, for Snooze or Stop.
+    if (token == null) return 'Ask a grown-up to sign in on this phone first.';
 
     // Answered: quiet now, its next ring armed, and no longest-ring report.
     _rings.remove(id);
@@ -269,24 +243,12 @@ class _AlarmGateState extends ConsumerState<AlarmGate> with WidgetsBindingObserv
     await _alarms.stop(assignment);
     if (!mounted || !ring.isActive) return null;
 
-    if (signedIn) {
-      _navigator!.replace(
-        oldRoute: ring,
-        newRoute: MaterialPageRoute<void>(builder: (_) => QuestSessionScreen(assignment: assignment)),
-      );
-      return null;
-    }
-    ref.read(pendingQuestStartProvider.notifier).set(id);
-    final pin = MaterialPageRoute<void>(builder: (_) => ChildPinScreen(profile: child, householdCode: code!));
-    _navigator!.replace(oldRoute: ring, newRoute: pin);
-    // Signed in, this whole app is rebuilt for them and the session opens
-    // there. Back from the PIN without signing in, the quest was put off
-    // after all: recorded as Stop for now, for the late-point rule.
-    unawaited(pin.popped.then((_) {
-      if (!mounted) return;
-      ref.read(pendingQuestStartProvider.notifier).set(null);
-      unawaited(ref.read(alarmTicketApiProvider).recordDelay(assignment.childId, id, QuestDelay.stopped));
-    }));
+    _navigator!.replace(
+      oldRoute: ring,
+      newRoute: MaterialPageRoute<void>(
+        builder: (_) => QuestSessionScreen(assignment: assignment, alarmToken: token),
+      ),
+    );
     return null;
   }
 

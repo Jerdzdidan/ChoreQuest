@@ -26,6 +26,7 @@ class SubmissionResultScreen extends ConsumerWidget {
     required this.outcome,
     this.progressBefore,
     this.fromSession = false,
+    this.alarmToken,
   });
 
   final Assignment assignment;
@@ -33,6 +34,10 @@ class SubmissionResultScreen extends ConsumerWidget {
 
   /// A live quest session rather than an older single photo.
   final bool fromSession;
+
+  /// The quest was started from its alarm (QuestSessionScreen.alarmToken):
+  /// leaving this page goes to the phone's home screen, not into the app.
+  final String? alarmToken;
 
   /// The child's progress just before the photo was sent, to tell what an
   /// approval unlocked. Null when it had not loaded.
@@ -99,7 +104,10 @@ class SubmissionResultScreen extends ConsumerWidget {
     final approved = status == SubmissionStatus.approved;
     final progressAfter = approved ? ref.watch(progressProvider).value : null;
 
-    return Scaffold(
+    final fromAlarm = alarmToken != null;
+    void leave() => fromAlarm ? leaveQuestFromAlarm(context, ref) : Navigator.of(context).pop();
+
+    final page = Scaffold(
       body: Stack(
         children: [
           SafeArea(
@@ -159,7 +167,7 @@ class SubmissionResultScreen extends ConsumerWidget {
                       FilledButton.icon(
                         onPressed: () => Navigator.of(context).pushReplacement(
                           MaterialPageRoute(
-                            builder: (_) => QuestSessionScreen(assignment: assignment),
+                            builder: (_) => QuestSessionScreen(assignment: assignment, alarmToken: alarmToken),
                           ),
                         ),
                         icon: const Icon(Icons.replay_rounded),
@@ -168,9 +176,9 @@ class SubmissionResultScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
                     ],
                     OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: leave,
                       style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52)),
-                      child: const Text('Back to my quests'),
+                      child: Text(fromAlarm ? 'Close' : 'Back to my quests'),
                     ),
                   ],
                 ),
@@ -182,6 +190,15 @@ class SubmissionResultScreen extends ConsumerWidget {
           if (approved) const Positioned.fill(child: _Celebration()),
         ],
       ),
+    );
+    if (!fromAlarm) return page;
+    // Started from its alarm: the back button goes to the home screen too.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) leave();
+      },
+      child: page,
     );
   }
 }

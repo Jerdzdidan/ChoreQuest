@@ -41,7 +41,7 @@ enum CameraProblem { denied, noCamera, failed }
 /// model cannot run, goes the same way without the detector (LS-11).
 ///
 /// No widgets in here: the screen draws what this holds, and a test can run
-/// it with a pretend camera and the fake detector.
+/// it with a camera and a detector of its own.
 class QuestSessionController extends ChangeNotifier {
   QuestSessionController({
     required this.assignment,
@@ -77,7 +77,7 @@ class QuestSessionController extends ChangeNotifier {
   final void Function() onStopAlarm;
 
   /// Turns frames into model input off the UI thread; null runs no frames
-  /// through the model at all, as with the fake detector, which needs none.
+  /// through the model at all, as with no model, which needs none.
   final FramePrepWorker? prep;
   final String? phoneModel;
 

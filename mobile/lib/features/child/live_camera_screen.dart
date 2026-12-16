@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +9,6 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../core/alarm/alarm_ticket_api.dart';
 import '../../core/alarm/quest_alarm_hold.dart';
 import '../../core/models/chore.dart';
-import '../../core/quest_session/fake_detector.dart';
 import '../../core/quest_session/frame_prep.dart';
 import '../../core/quest_session/model_config.dart';
 import '../../core/quest_session/quest_session.dart';
@@ -280,8 +278,6 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
               ),
               if (controller != null && !reviewing && controller.problem == null)
                 Positioned(left: 0, right: 0, bottom: 0, child: _SessionBar(controller: controller)),
-              if (kDebugMode && controller != null && controller.detector is FakeDetector && !reviewing)
-                Positioned(top: 64, right: 8, child: _FakePanel(detector: controller.detector as FakeDetector)),
             ],
           ),
         ),
@@ -519,46 +515,6 @@ class _Review extends StatelessWidget {
             child: const Text('Take the After photo again'),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Debug builds only: what the fake detector pretends (LS-4).
-class _FakePanel extends StatefulWidget {
-  const _FakePanel({required this.detector});
-
-  final FakeDetector detector;
-
-  @override
-  State<_FakePanel> createState() => _FakePanelState();
-}
-
-class _FakePanelState extends State<_FakePanel> {
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black54,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.all(6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            const Text('Test: pretend', style: TextStyle(color: Colors.white70, fontSize: 11)),
-            for (final (behaviour, label) in const [
-              (FakeBehaviour.idle, 'Still'),
-              (FakeBehaviour.doingTheChore, 'The chore'),
-              (FakeBehaviour.somethingElse, 'Other moves'),
-            ])
-              ChoiceChip(
-                visualDensity: VisualDensity.compact,
-                label: Text(label),
-                selected: widget.detector.behaviour == behaviour,
-                onSelected: (_) => setState(() => widget.detector.behaviour = behaviour),
-              ),
-          ],
-        ),
       ),
     );
   }

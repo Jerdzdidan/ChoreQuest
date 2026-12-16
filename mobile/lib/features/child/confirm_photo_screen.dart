@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,7 +7,6 @@ import '../../core/models/chore.dart';
 import '../../core/session/session.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/uploads/client_token.dart';
-import '../../core/verification/chore_verifier.dart';
 import '../../shared/theme.dart';
 import 'child_providers.dart';
 import 'chore_camera_screen.dart';
@@ -99,7 +97,6 @@ class _ConfirmPhotoScreenState extends ConsumerState<ConfirmPhotoScreen> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final showTestControl = kDebugMode && widget.assignment.chore.modelVerifiable;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -122,7 +119,6 @@ class _ConfirmPhotoScreenState extends ConsumerState<ConfirmPhotoScreen> {
                 ),
               ),
             ),
-            if (showTestControl) const _StubOutcomeChooser(),
             Padding(
               padding: const EdgeInsets.all(20),
               child: Row(
@@ -205,53 +201,6 @@ class _BigChoice extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Debug builds only. Lets a tester choose what the stand-in checker reports,
-/// so all three routes can be seen before the real model exists.
-class _StubOutcomeChooser extends ConsumerStatefulWidget {
-  const _StubOutcomeChooser();
-
-  @override
-  ConsumerState<_StubOutcomeChooser> createState() => _StubOutcomeChooserState();
-}
-
-class _StubOutcomeChooserState extends ConsumerState<_StubOutcomeChooser> {
-  @override
-  Widget build(BuildContext context) {
-    final verifier = ref.watch(choreVerifierProvider);
-    if (verifier is! StubVerifier) return const SizedBox.shrink();
-
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: QuestColors.of(context).xp.fill,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          Text(
-            'Test build only: pretend checker result',
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-          const SizedBox(height: 6),
-          SegmentedButton<StubOutcome>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: StubOutcome.likelyDone, label: Text('Done 95%')),
-              ButtonSegment(value: StubOutcome.unsure, label: Text('Unsure 60%')),
-              ButtonSegment(value: StubOutcome.likelyNotDone, label: Text('Not done 95%')),
-            ],
-            selected: {verifier.outcome},
-            onSelectionChanged: (selection) =>
-                setState(() => verifier.outcome = selection.first),
-          ),
-        ],
       ),
     );
   }

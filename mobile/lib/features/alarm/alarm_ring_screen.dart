@@ -14,8 +14,9 @@ import '../auth/household_api.dart';
 /// time, whose quest it is with their face and name, the chore, and three
 /// answers.
 ///
-/// - Start the chore quiets the alarm at once and goes into the live
-///   session, after the child's PIN when they are not the one signed in.
+/// - Start the chore quiets the alarm at once and goes straight into the
+///   live session, with no PIN; when it ends, the phone goes to its home
+///   screen.
 /// - Snooze rings again in ten minutes.
 /// - Stop for now goes quiet; the quest waits on the list.
 ///

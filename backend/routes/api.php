@@ -170,10 +170,6 @@ Route::middleware(['auth:sanctum', 'abilities:child'])->group(function () {
     Route::get('/my/chores', [AssignmentController::class, 'today']);
 
     Route::post('/submissions', [SubmissionController::class, 'store']);
-    // A finished live quest session: Before, After and the evidence (BE-2).
-    // Credited here only when the server approves it on strong evidence
-    // (EvidenceRouter); otherwise only a parent's approval credits it.
-    Route::post('/quest-sessions', [SessionController::class, 'store']);
     Route::get('/my/submissions', [SubmissionController::class, 'mine']);
     Route::get('/my/balance', [LedgerController::class, 'balance']);
     Route::post('/my/consume', [LedgerController::class, 'consume']);
@@ -216,8 +212,9 @@ Route::middleware(['auth:sanctum', 'abilities:child'])->group(function () {
 | A phone keeps ringing the quests of every child who signed in on it after
 | they are signed out, so it holds a ticket per child with the `schedule`
 | ability (issued at child sign-in). These routes are all it opens:
-| reading that child's schedule, the ring screen's Snooze and Stop, and
-| the report of an alarm that rang its longest.
+| reading that child's schedule, the ring screen's Snooze and Stop, the
+| report of an alarm that rang its longest, and the quest session a child
+| starts from the ring screen, which asks for no PIN.
 | Every other child route still demands `child`, and every parent route
 | `parent`.
 |
@@ -233,4 +230,11 @@ Route::middleware(['auth:sanctum', 'ability:child,schedule'])->group(function ()
     // An alarm that timed out, or a camera that was missing (DV-7, DV-12).
     // The ring screen reports a timeout with no one signed in.
     Route::post('/my/alarm-events', [AlarmController::class, 'report']);
+
+    // A finished live quest session: Before, After and the evidence (BE-2).
+    // Credited here only when the server approves it on strong evidence
+    // (EvidenceRouter); otherwise only a parent's approval credits it.
+    // The ticket sends one for a quest started from its ringing alarm with
+    // no PIN (QA, 16 December 2026), and that one always waits for a parent.
+    Route::post('/quest-sessions', [SessionController::class, 'store']);
 });

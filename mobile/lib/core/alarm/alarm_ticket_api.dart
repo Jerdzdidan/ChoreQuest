@@ -52,12 +52,14 @@ class AlarmTicketApi {
   }
 
   Future<void> _post(int childId, String path, Map<String, Object?> body) async {
-    final token = await _tokenFor(childId);
+    final token = await tokenFor(childId);
     if (token == null) return;
     await ApiClient(readToken: () async => token).post(path, body: body);
   }
 
-  Future<String?> _tokenFor(int childId) async {
+  /// What the phone acts for [childId] with: its alarm ticket for them, else
+  /// their own token when they are the one signed in; null with neither.
+  Future<String?> tokenFor(int childId) async {
     final ticket = (await store.readAlarmTickets())?[childId];
     if (ticket != null) return ticket.ticket;
     final session = await store.readSession();

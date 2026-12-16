@@ -31,6 +31,8 @@ double? sceneChange(List<double>? before, List<double>? after) {
 /// the chore and how closely, a coarse timeline, how much the scene changed,
 /// the camera, the model's speed and the phone, and when it started and
 /// finished. A manual session sends the same with no model figures.
+/// [strapped] false (the phone was held) is sent as no_strap, with the
+/// model's figures beside it.
 ///
 /// The server keeps only these keys (App\Domain\Verification\Evidence).
 Map<String, Object?> buildEvidence({
@@ -42,6 +44,7 @@ Map<String, Object?> buildEvidence({
   bool? sceneFits,
   int? meanModelMs,
   String? phoneModel,
+  bool strapped = true,
 }) {
   final motion = session.mode == CheckMode.motion;
   final gate = session.gate;
@@ -71,7 +74,7 @@ Map<String, Object?> buildEvidence({
     'scene_fits': sceneFits,
     'camera': camera,
     'model_unavailable': session.modelUnavailable,
-    'no_strap': session.manualReason == ManualReason.noStrap,
+    'no_strap': !strapped,
     'no_back_camera': session.manualReason == ManualReason.noBackCamera,
     'chore_not_in_model': session.manualReason == ManualReason.choreNotInModel,
     'phone_model': phoneModel,

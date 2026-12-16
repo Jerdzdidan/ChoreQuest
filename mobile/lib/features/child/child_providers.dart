@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
@@ -51,10 +50,10 @@ final householdRosterProvider =
   (ref, code) => fetchHouseholdRoster(ref.watch(apiClientProvider), code),
 );
 
-/// Kept for the app's lifetime, so a tester's chosen stand-in outcome survives
-/// from one photo to the next. Slice 5.3 replaces it with the real model.
+/// The photo checker: none yet, in every build, so every photo goes to a
+/// parent.
 final choreVerifierProvider = Provider<ChoreVerifier>(
-  (ref) => StubVerifier(enabled: kDebugMode),
+  (ref) => const NoPhotoVerifier(),
 );
 
 /// Where photos wait until the server has them. Set in main() to a folder in

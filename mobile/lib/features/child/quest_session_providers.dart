@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,7 +14,6 @@ import '../../core/device/phone_readiness.dart';
 import '../../core/device/platform_readiness_probe.dart';
 import '../../core/models/chore.dart';
 import '../../core/quest_session/chore_detector.dart';
-import '../../core/quest_session/fake_detector.dart';
 import '../../core/quest_session/model_config.dart';
 import '../../core/quest_session/no_model_detector.dart';
 import '../../core/quest_session/tflite_models.dart';
@@ -35,19 +33,15 @@ final sessionCameraProvider = Provider<SessionCamera Function(Assignment assignm
   (ref) => (_) => PhoneSessionCamera(),
 );
 
-/// The movement detector a session watches with. Debug builds get the fake
-/// one (LS-4) unless built with --dart-define=REAL_MODEL=true; a release
-/// build gets the real one (LS-5) when the model files are bundled, and
-/// otherwise none, which runs every session manual.
+/// The movement detector a session watches with: the real model (LS-5) in
+/// every build, debug ones too, when the model files are bundled and load;
+/// otherwise none, which runs every session manual. The debug builds' fake
+/// detector is gone (QA, 16 December 2026): testers took what it pretended
+/// for the model's work.
 final choreDetectorProvider = Provider<ChoreDetector Function()>((ref) {
   final models = ref.watch(lstmModelsProvider).value;
-  return () {
-    if (kDebugMode && !_realModelInDebug) return FakeDetector();
-    return models?.detector() ?? const NoModelDetector();
-  };
+  return () => models?.detector() ?? const NoModelDetector();
 });
-
-const _realModelInDebug = bool.fromEnvironment('REAL_MODEL');
 
 /// The movement model's card and two files (LS-5), loaded once; null when
 /// they are missing or will not load.

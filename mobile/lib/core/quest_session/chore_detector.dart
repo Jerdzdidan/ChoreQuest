@@ -37,8 +37,8 @@ class DetectorSignal {
 /// Turns what the camera sees into [DetectorSignal]s for the session.
 ///
 /// The real one (LS-5) runs the CNN on every frame and the LSTM about once a
-/// second; the fake one (debug builds) makes signals up, so every other part
-/// of the session can be built and tried before a model exists.
+/// second; with no model there is NoModelDetector, and the session runs
+/// manual.
 abstract class ChoreDetector {
   /// False when no model could be loaded: the session then runs manual and
   /// the parent is told (LS-5).
@@ -51,8 +51,8 @@ abstract class ChoreDetector {
   /// evidence; null when it does not measure.
   int? get meanModelMs;
 
-  /// Whether it wants camera frames at all. The fake detector makes its
-  /// signals up and needs none, so no frame is prepared for it.
+  /// Whether it wants camera frames at all. A detector with no model needs
+  /// none, so no frame is prepared for it.
   bool get needsFrames;
 
   /// One signal at a time, in order, until [stop].

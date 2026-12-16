@@ -22,42 +22,22 @@ class Verdict {
   final int? inferenceMs;
 }
 
-/// The on-device photo checker. Slice 5.3 replaces the stand-in below with the
-/// TensorFlow Lite model behind this same interface.
+/// The on-device photo checker. A trained photo model would go behind this
+/// same interface; until then there is NoPhotoVerifier.
 abstract interface class ChoreVerifier {
   Future<Verdict> verify({required String photoPath, required ChoreTemplate chore});
 }
 
-enum StubOutcome { likelyDone, unsure, likelyNotDone }
-
-/// A stand-in until the trained model exists.
-///
-/// In release builds it returns no verdict at all, so every photo reaches a
-/// parent rather than being judged by something that is not a model. In debug
-/// builds a tester chooses what it reports, which is how all three routes can
-/// be exercised before a single training photo has been taken.
-class StubVerifier implements ChoreVerifier {
-  StubVerifier({required this.enabled, this.outcome = StubOutcome.unsure});
-
-  static const version = 'stub-1';
-
-  final bool enabled;
-  StubOutcome outcome;
+/// No photo model exists, so no photo is judged on the phone: every one
+/// reaches a parent. This replaces the stand-in whose result a tester picked
+/// in debug builds (QA, 16 December 2026): it was taken for a real check.
+class NoPhotoVerifier implements ChoreVerifier {
+  const NoPhotoVerifier();
 
   @override
   Future<Verdict> verify({
     required String photoPath,
     required ChoreTemplate chore,
-  }) async {
-    if (!enabled || !chore.modelVerifiable) return Verdict.none;
-
-    return switch (outcome) {
-      StubOutcome.likelyDone =>
-        const Verdict(label: 'done', confidence: 0.95, modelVersion: version),
-      StubOutcome.unsure =>
-        const Verdict(label: 'done', confidence: 0.6, modelVersion: version),
-      StubOutcome.likelyNotDone =>
-        const Verdict(label: 'not_done', confidence: 0.95, modelVersion: version),
-    };
-  }
+  }) async =>
+      Verdict.none;
 }

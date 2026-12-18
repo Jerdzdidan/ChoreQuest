@@ -2,6 +2,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/allocation_rule.dart';
 import '../../core/models/api_dates.dart';
 import '../../core/models/child_activity.dart';
+import '../../core/models/child_chores.dart';
 import '../../core/models/child_profile.dart';
 import '../../core/models/chore.dart';
 import '../../core/models/family_quest.dart';
@@ -98,6 +99,11 @@ class ParentApi {
     final body = await _api.get('/assignments', query: {'child_id': childId});
     return _list(body['assignments'], Assignment.fromJson);
   }
+
+  /// One child's chores for the Chores tab: finished in the last 7 days,
+  /// missed today, and the daily and one-time ones still given.
+  Future<ChildChores> childChores(int childId) async =>
+      ChildChores.fromJson(await _api.get('/children/$childId/chores'));
 
   Future<Assignment> assign({
     required int childId,

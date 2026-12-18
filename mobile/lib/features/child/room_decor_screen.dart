@@ -66,61 +66,78 @@ class _RoomDecorScreenState extends ConsumerState<RoomDecorScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('My room')),
-      body: RefreshIndicator(
-        onRefresh: () => ref.refresh(wardrobeProvider.future),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            RoomScene(
-              furniture: (
-                wall: inSlot(CosmeticCategory.wall),
-                curtain: inSlot(CosmeticCategory.curtain),
-                lamp: inSlot(CosmeticCategory.lamp),
-                seat: inSlot(CosmeticCategory.seat),
-                appliance: inSlot(CosmeticCategory.appliance),
-                rug: inSlot(CosmeticCategory.rug),
-                plant: inSlot(CosmeticCategory.plant),
-              ),
-              life: (
-                look: lookOf(wardrobe),
-                petKey: wardrobe == null ? defaultPet : wornIn(wardrobe, CosmeticCategory.pet),
-                name: switch (ref.watch(sessionProvider)) {
-                  AsyncData(value: final ChildSession s) => s.name.split(' ').first,
-                  _ => null,
-                },
+      // The room stays in view above the choices, so a child sees each
+      // change as they make it (QA, 18 December 2026). It takes at most
+      // 40% of the screen's height, leaving room for the choices.
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
+              child: Center(
+                child: RoomScene(
+                  furniture: (
+                    wall: inSlot(CosmeticCategory.wall),
+                    curtain: inSlot(CosmeticCategory.curtain),
+                    lamp: inSlot(CosmeticCategory.lamp),
+                    seat: inSlot(CosmeticCategory.seat),
+                    appliance: inSlot(CosmeticCategory.appliance),
+                    rug: inSlot(CosmeticCategory.rug),
+                    plant: inSlot(CosmeticCategory.plant),
+                  ),
+                  life: (
+                    look: lookOf(wardrobe),
+                    petKey: wardrobe == null ? defaultPet : wornIn(wardrobe, CosmeticCategory.pet),
+                    name: switch (ref.watch(sessionProvider)) {
+                      AsyncData(value: final ChildSession s) => s.name.split(' ').first,
+                      _ => null,
+                    },
+                  ),
+                ),
               ),
             ),
-            if (error != null) ...[
-              const SizedBox(height: 12),
-              InlineError(error),
-            ],
-            if (loaded.hasError && wardrobe == null) ...[
-              const SizedBox(height: 12),
-              const InlineError("Couldn't load your things. Pull down to try again."),
-            ],
-            for (final (slot, title) in const [
-              (CosmeticCategory.wall, 'Wall art'),
-              (CosmeticCategory.curtain, 'Curtains'),
-              (CosmeticCategory.lamp, 'Lamps'),
-              (CosmeticCategory.seat, 'Seats'),
-              (CosmeticCategory.appliance, 'Furniture'),
-              (CosmeticCategory.rug, 'Rugs'),
-              (CosmeticCategory.plant, 'Plants'),
-            ]) ...[
-              const SizedBox(height: 16),
-              Text(title, style: text.titleMedium),
-              const SizedBox(height: 6),
-              CategoryRow(
-                category: slot,
-                level: level,
-                wardrobe: wardrobe,
-                busy: _busy,
-                onWear: (key) => _place(slot, key),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => ref.refresh(wardrobeProvider.future),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                children: [
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    InlineError(error),
+                  ],
+                  if (loaded.hasError && wardrobe == null) ...[
+                    const SizedBox(height: 12),
+                    const InlineError("Couldn't load your things. Pull down to try again."),
+                  ],
+                  for (final (slot, title) in const [
+                    (CosmeticCategory.wall, 'Wall art'),
+                    (CosmeticCategory.curtain, 'Curtains'),
+                    (CosmeticCategory.lamp, 'Lamps'),
+                    (CosmeticCategory.seat, 'Seats'),
+                    (CosmeticCategory.appliance, 'Furniture'),
+                    (CosmeticCategory.rug, 'Rugs'),
+                    (CosmeticCategory.plant, 'Plants'),
+                  ]) ...[
+                    const SizedBox(height: 16),
+                    Text(title, style: text.titleMedium),
+                    const SizedBox(height: 6),
+                    CategoryRow(
+                      category: slot,
+                      level: level,
+                      wardrobe: wardrobe,
+                      busy: _busy,
+                      onWear: (key) => _place(slot, key),
+                    ),
+                  ],
+                ],
               ),
-            ],
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }

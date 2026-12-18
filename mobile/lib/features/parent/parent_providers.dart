@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/models/allocation_rule.dart';
 import '../../core/models/child_activity.dart';
+import '../../core/models/child_chores.dart';
 import '../../core/models/child_profile.dart';
 import '../../core/models/parent_notification.dart';
 import '../../core/models/chore.dart';
@@ -48,6 +49,12 @@ final ruleProvider = FutureProvider.autoDispose.family<AllocationRule, int>(
 /// The household's shared quests (F2), for the Board and the form.
 final familyQuestsProvider = FutureProvider.autoDispose<List<FamilyQuest>>(
   (ref) => ref.watch(parentApiProvider).familyQuests(),
+);
+
+/// One child's Chores tab: finished this week, missed today, daily and
+/// one-time.
+final childChoresProvider = FutureProvider.autoDispose.family<ChildChores, int>(
+  (ref, childId) => ref.watch(parentApiProvider).childChores(childId),
 );
 
 /// One child's Activity tab figures (ACT1).

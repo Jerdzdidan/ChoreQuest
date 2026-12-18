@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\AppUnlockController;
 use App\Http\Controllers\Api\AssignmentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ChildAuthController;
+use App\Http\Controllers\Api\ChildChoresController;
 use App\Http\Controllers\Api\ChildController;
 use App\Http\Controllers\Api\ChoreTemplateController;
 use App\Http\Controllers\Api\DeviceStatusController;
@@ -135,6 +136,10 @@ Route::middleware(['auth:sanctum', 'abilities:parent'])->group(function () {
 
     // One child's figures for the Activity tab: completion, streak, XP, week.
     Route::get('/children/{child}/activity', [ProgressController::class, 'activity']);
+
+    // One child's chores for the Chores tab: finished this week, missed
+    // today, and the daily and one-time ones still given.
+    Route::get('/children/{child}/chores', [ChildChoresController::class, 'show']);
 
     // Quests the whole household works on together (F1, F2).
     Route::get('/family-quests', [FamilyQuestController::class, 'index']);

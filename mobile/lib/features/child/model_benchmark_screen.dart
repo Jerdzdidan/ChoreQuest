@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/quest_session/model_check.dart';
 import '../../core/quest_session/tflite_models.dart';
+import 'model_live_screen.dart';
 import 'quest_session_providers.dart';
 
 /// The reference clip ml/08_convert.py --reference installs beside the
@@ -94,6 +95,13 @@ class _ModelBenchmarkScreenState extends ConsumerState<ModelBenchmarkScreen> {
                 ? 'No reference clip installed: timing on random frames only.'
                 : 'Reference clip: ${reference.frames.length} frames, ${reference.expected.length} signals from Python.'),
         const SizedBox(height: 16),
+        OutlinedButton(
+          onPressed: _running
+              ? null
+              : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ModelLiveScreen(models: models))),
+          child: const Text('See what the phone sees'),
+        ),
+        const SizedBox(height: 8),
         FilledButton(
           onPressed: _running || looked.isLoading ? null : () => _run(models, reference),
           child: Text(_running ? 'Running…' : 'Run'),

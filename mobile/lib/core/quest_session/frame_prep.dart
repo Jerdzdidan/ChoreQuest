@@ -28,14 +28,20 @@ class YuvFrame {
   final int uvRowStride;
   final int uvPixelStride;
 
-  /// Degrees clockwise the frame must turn to be upright: the sensor's
-  /// orientation on a phone held upright, as the session locks it.
+  /// Degrees clockwise the frame must turn to be upright: the sensor's own
+  /// orientation, and a quarter more for each the phone is turned, as on a
+  /// head strap.
   final int rotation;
 }
 
 /// MobileNetV2's input from a frame (LS-3): the centre square, turned
-/// upright, resized to [size] x [size] by nearest sampling, RGB scaled from
-/// 0..255 to -1..1. Row by row from the top, three values a pixel.
+/// upright, resized to [size] x [size], RGB scaled from 0..255 to -1..1. Row
+/// by row from the top, three values a pixel. ml/pipeline.py prepare.
+///
+/// Each pixel is the mean of the ones it stands for. Picking one of them
+/// instead, as this did before, throws away five in six of a 480-line
+/// frame: thin things flicker, a dim room's noise stays, and the model sees
+/// pictures unlike the smooth ones it learned from.
 ///
 /// Pure, with no Flutter in it, so it runs in a background isolate and in a
 /// plain test alike.
@@ -43,35 +49,46 @@ Float32List prepareYuv(YuvFrame frame, int size) {
   final side = frame.width < frame.height ? frame.width : frame.height;
   final left = (frame.width - side) ~/ 2;
   final top = (frame.height - side) ~/ 2;
+  final rotation = frame.rotation % 360;
+  // Where each small pixel's share of the square starts; the last entry is
+  // where the last share ends.
+  final starts = [for (var i = 0; i <= size; i++) (i * side) ~/ size];
   final out = Float32List(size * size * 3);
   var o = 0;
 
   for (var oy = 0; oy < size; oy++) {
+    final uy0 = starts[oy];
+    final uy1 = starts[oy + 1] > uy0 ? starts[oy + 1] : uy0 + 1;
     for (var ox = 0; ox < size; ox++) {
-      // A point of the upright square, then the same point in the sensor's
-      // square before turning.
-      final ux = (ox * side) ~/ size;
-      final uy = (oy * side) ~/ size;
-      final (sx, sy) = switch (frame.rotation % 360) {
-        90 => (uy, side - 1 - ux),
-        180 => (side - 1 - ux, side - 1 - uy),
-        270 => (side - 1 - uy, ux),
-        _ => (ux, uy),
+      final ux0 = starts[ox];
+      final ux1 = starts[ox + 1] > ux0 ? starts[ox + 1] : ux0 + 1;
+      // The share in the upright square, then the same share in the
+      // sensor's square before turning: from x0, y0 up to x1, y1.
+      final (x0, x1, y0, y1) = switch (rotation) {
+        90 => (uy0, uy1, side - ux1, side - ux0),
+        180 => (side - ux1, side - ux0, side - uy1, side - uy0),
+        270 => (side - uy1, side - uy0, ux0, ux1),
+        _ => (ux0, ux1, uy0, uy1),
       };
-      final x = left + sx;
-      final y = top + sy;
 
-      final luma = frame.y[y * frame.yRowStride + x];
-      final chroma = (y >> 1) * frame.uvRowStride + (x >> 1) * frame.uvPixelStride;
-      final cb = frame.u[chroma] - 128;
-      final cr = frame.v[chroma] - 128;
-
-      final r = luma + 1.402 * cr;
-      final g = luma - 0.344136 * cb - 0.714136 * cr;
-      final b = luma + 1.772 * cb;
-      out[o++] = _scaled(r);
-      out[o++] = _scaled(g);
-      out[o++] = _scaled(b);
+      var luma = 0, cb = 0, cr = 0;
+      for (var y = top + y0; y < top + y1; y++) {
+        final row = y * frame.yRowStride;
+        final chromaRow = (y >> 1) * frame.uvRowStride;
+        for (var x = left + x0; x < left + x1; x++) {
+          final chroma = chromaRow + (x >> 1) * frame.uvPixelStride;
+          luma += frame.y[row + x];
+          cb += frame.u[chroma];
+          cr += frame.v[chroma];
+        }
+      }
+      final count = (x1 - x0) * (y1 - y0);
+      final light = luma / count;
+      final blue = cb / count - 128;
+      final red = cr / count - 128;
+      out[o++] = _scaled(light + 1.402 * red);
+      out[o++] = _scaled(light - 0.344136 * blue - 0.714136 * red);
+      out[o++] = _scaled(light + 1.772 * blue);
     }
   }
   return out;

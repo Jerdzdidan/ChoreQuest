@@ -26,7 +26,7 @@ class NoModelDetector implements ChoreDetector {
   int? classFor(String choreKey) => null;
 
   @override
-  Future<void> start({required int targetClass}) async {}
+  Future<void> start({required int targetClass, Set<int> alsoCounts = const {}}) async {}
 
   @override
   void addFrame(List<double> frame, Duration at) {}

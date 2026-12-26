@@ -18,11 +18,13 @@ class ModelConfig {
   static const fallback = ModelConfig({
     'version': 'built-in',
     'defaults': {
-      'min_probability': 0.6,
-      'min_activity': 0.3,
+      'min_probability': 0.65,
+      'min_activity': 0.1,
+      'min_movement': 0.006,
+      'assigned_odds': 23,
       'min_seconds': 30,
       'gap_seconds': 8,
-      'chore_must_lead': true,
+      'chore_must_lead': false,
     },
     'chores': <String, Object?>{},
     'max_ring_minutes': 10,
@@ -55,13 +57,18 @@ class ModelConfig {
     // from before them keeps the gate as it was.
     final mustLead = chore['chore_must_lead'] ?? _defaults['chore_must_lead'];
     final rooms = chore['rooms'];
+    final alsoCounts = chore['also_counts'];
+    final odds = (pick('assigned_odds') ?? 1).toDouble();
     return GateThresholds(
       minProbability: (pick('min_probability') ?? 0.6).toDouble(),
       minActivity: (pick('min_activity') ?? 0.3).toDouble(),
+      minMovement: (pick('min_movement') ?? 0).toDouble(),
+      assignedOdds: odds > 0 ? odds : 1,
       minSeconds: ((chore['min_seconds'] as num?) ?? catalogueMinSeconds ?? (_defaults['min_seconds'] as num?) ?? 30).toInt(),
       gapSeconds: (pick('gap_seconds') ?? 8).toInt(),
       choreMustLead: mustLead == true,
       rooms: rooms is List ? rooms.whereType<String>().toList() : const [],
+      alsoCounts: alsoCounts is List ? alsoCounts.whereType<String>().toList() : const [],
     );
   }
 }

@@ -9,10 +9,12 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../core/alarm/alarm_ticket_api.dart';
 import '../../core/alarm/quest_alarm_hold.dart';
 import '../../core/app_lock/app_lock_platform.dart';
+import '../../core/device/quest_cues.dart';
 import '../../core/models/chore.dart';
 import '../../core/quest_session/frame_prep.dart';
 import '../../core/quest_session/model_config.dart';
 import '../../core/quest_session/quest_session.dart';
+import '../../core/quest_session/watch_tips.dart';
 import '../../shared/chore_icons.dart';
 import '../../shared/strap.dart';
 import 'child_providers.dart';
@@ -137,6 +139,7 @@ class _QuestSessionScreenState extends ConsumerState<QuestSessionScreen> with Wi
       thresholds: config.thresholdsFor(chore.key, catalogueMinSeconds: chore.minActiveSeconds),
       sendPackage: send,
       onStopAlarm: () => stopAlarm(widget.assignment),
+      onCue: playQuestCue,
       prep: prep,
       strapped: strapped,
     )..addListener(_onChange);
@@ -361,7 +364,13 @@ class _StrapStep extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               const StrapPictures(size: 110),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+              Text(
+                'Your phone buzzes when it sees your quest, and buzzes twice when you can tap Done.',
+                textAlign: TextAlign.center,
+                style: text.bodyLarge,
+              ),
+              const SizedBox(height: 20),
               FilledButton.icon(
                 onPressed: () => onAnswer(true),
                 style: FilledButton.styleFrom(minimumSize: const Size(64, 64)),
@@ -389,6 +398,16 @@ class _SessionBar extends StatelessWidget {
 
   final QuestSessionController controller;
 
+  /// What helps the phone see, once it has seen nothing like the quest for a
+  /// while; null while all is well.
+  String? get _hint => switch (controller.tip) {
+        null => null,
+        WatchTip.tooDark => "It's dark here. Can you turn on a light?",
+        WatchTip.showHands => controller.strapped
+            ? 'Tilt the phone down a little so it sees your hands.'
+            : 'Point the phone at your hands while you work.',
+      };
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -397,8 +416,8 @@ class _SessionBar extends StatelessWidget {
     final message = switch (state) {
       SessionState.idle || SessionState.ringing || SessionState.starting =>
         controller.beforePath == null ? 'Hold the phone still for your Before photo' : 'Got it!',
-      SessionState.waitingForMovement => 'Show me your quest!',
-      SessionState.active => 'Keep going — I can see you!',
+      SessionState.waitingForMovement => _hint ?? 'Show me your quest!',
+      SessionState.active => _hint ?? 'Keep going — I can see you!',
       SessionState.doneAvailable =>
         manual ? 'Do your quest, then tap Done.' : "Great job! Tap Done when you're finished.",
       SessionState.capturingAfter => controller.awaitingRetake

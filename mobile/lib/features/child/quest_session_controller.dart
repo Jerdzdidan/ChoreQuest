@@ -4,12 +4,14 @@ import 'package:camera/camera.dart' show CameraException;
 import 'package:flutter/foundation.dart';
 
 import '../../core/camera/session_camera.dart';
+import '../../core/device/quest_cues.dart';
 import '../../core/models/chore.dart';
 import '../../core/quest_session/chore_detector.dart';
 import '../../core/quest_session/done_gate.dart';
 import '../../core/quest_session/evidence.dart';
 import '../../core/quest_session/frame_prep.dart';
 import '../../core/quest_session/quest_session.dart';
+import '../../core/quest_session/watch_tips.dart';
 import '../../core/uploads/client_token.dart';
 import 'submission_sender.dart';
 
@@ -50,6 +52,7 @@ class QuestSessionController extends ChangeNotifier {
     required GateThresholds thresholds,
     required this.sendPackage,
     required this.onStopAlarm,
+    this.onCue,
     this.prep,
     this.phoneModel,
     this.strapped = true,
@@ -75,6 +78,10 @@ class QuestSessionController extends ChangeNotifier {
   /// Stops the alarm. Called once, at the first matching movement or, with
   /// no model, once the Before photo is taken (DV-6).
   final void Function() onStopAlarm;
+
+  /// Tells a child whose phone is strapped on, its screen out of sight, that
+  /// the chore was recognised and, later, that Done is ready.
+  final void Function(QuestCue cue)? onCue;
 
   /// Turns frames into model input off the UI thread; null runs no frames
   /// through the model at all, as with no model, which needs none.
@@ -123,6 +130,12 @@ class QuestSessionController extends ChangeNotifier {
   /// The model's class for the chore, by key; null when it is not watching.
   int? _target;
 
+  final _tips = WatchTips();
+
+  /// A hint for a child the phone is not seeing at work, while it watches
+  /// and Done is not there yet; null when there is nothing to say.
+  WatchTip? tip;
+
   SessionState get state => session.state;
 
   /// Whether the frame stream is meant to be running: from Before to Done
@@ -141,8 +154,12 @@ class QuestSessionController extends ChangeNotifier {
         onStopAlarm();
       case SessionProgress(:final fraction):
         progress = fraction;
-      case StateChanged():
-        break;
+      case StateChanged(:final to):
+        // A quest checked by hand has Done from the start: nothing to tell.
+        if (session.mode == CheckMode.motion) {
+          if (to == SessionState.active) onCue?.call(QuestCue.seen);
+          if (to == SessionState.doneAvailable) onCue?.call(QuestCue.done);
+        }
     }
     _changed();
   }
@@ -234,9 +251,14 @@ class QuestSessionController extends ChangeNotifier {
   }
 
   Future<void> _watch() async {
-    await detector.start(targetClass: _target!);
+    await detector.start(
+      targetClass: _target!,
+      alsoCounts: {for (final key in session.gate.thresholds.alsoCounts) ?detector.classFor(key)},
+    );
     _signals = detector.signals.listen((signal) {
-      if (!_disposed) session.signal(signal);
+      if (_disposed) return;
+      if (session.gate.matches(signal)) _tips.matched(signal.at);
+      session.signal(signal);
     });
     await camera.startFrames(_onFrame);
   }
@@ -248,6 +270,12 @@ class QuestSessionController extends ChangeNotifier {
     final last = _lastFrame;
     if (last != null && at - last < frameInterval) return;
     _lastFrame = at;
+    _tips.frame(lumaThumbnail(frame), at);
+    final next = session.showsDone ? null : _tips.at(at);
+    if (next != tip) {
+      tip = next;
+      _changed();
+    }
     unawaited(worker.prepare(frame).then((input) {
       if (input == null || _disposed) return;
       _beforeInput ??= input;

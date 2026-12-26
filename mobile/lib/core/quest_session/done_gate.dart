@@ -8,18 +8,32 @@ class GateThresholds {
     required this.minSeconds,
     required this.gapSeconds,
     this.minActivity = 0.3,
+    this.minMovement = 0,
+    this.assignedOdds = 1,
     this.choreMustLead = false,
     this.rooms = const [],
+    this.alsoCounts = const [],
   });
 
-  /// A moment counts only when the model gives the assigned chore at least
-  /// this probability...
+  /// A moment counts only when the assigned chore, now that it is known to
+  /// be the one assigned ([given]), has at least this probability...
   final double minProbability;
 
   /// ...and sees at least this much task-like movement. Energetic movement
   /// that does not look like the chore never counts, nor does standing still
   /// beside it.
   final double minActivity;
+
+  /// ...and the picture itself moves at least this much, a little more than
+  /// a camera's noise: a phone left lying by the sink sees a sink, but
+  /// nobody at work.
+  final double minMovement;
+
+  /// How many times likelier the chore is than the model takes it to be.
+  /// The model learned with every chore about equally often, so each is a
+  /// rare thing to it; but this child was given this one, which makes it
+  /// about as likely as everything else together. 1 changes nothing.
+  final double assignedOdds;
 
   /// Seconds of matching movement before Done appears.
   final int minSeconds;
@@ -30,14 +44,28 @@ class GateThresholds {
   final int gapSeconds;
 
   /// A moment counts only when the assigned chore is the model's top guess,
-  /// ahead of every other chore and of "not doing a chore". It only bites
-  /// when [minProbability] is under 0.5: a probability of 0.5 or more is
-  /// always the top one.
+  /// ahead of every other chore and of "not doing a chore". Off as a rule:
+  /// the child was given this chore, so what matters is whether this is it,
+  /// not whether some other chore looks a little more like it.
   final bool choreMustLead;
 
   /// When not empty, a moment counts only when the model's room guess is
   /// one of these, such as kitchen for a dish chore.
   final List<String> rooms;
+
+  /// The chores, by key, that count as doing this one: what a child does
+  /// along the way, or what looks the same from their head, such as drying
+  /// a plate while washing up. Their probability is added to the chore's own
+  /// before the gate sees it.
+  final List<String> alsoCounts;
+
+  /// The model's [probability] that this is the chore, put right for a child
+  /// who was told to do it: its odds times [assignedOdds].
+  /// ml/pipeline.py target_probability.
+  double given(double probability) {
+    final weighed = probability * assignedOdds;
+    return weighed / (weighed + 1 - probability);
+  }
 }
 
 /// What the gate tells the session.
@@ -109,11 +137,12 @@ class DoneGate {
   List<(int, double)> get timeline => List.unmodifiable(_timeline);
 
   /// Whether this moment looks like the assigned chore being done. A
-  /// detector that does not say which chore leads, or which room it sees,
-  /// is not held to those two rules.
+  /// detector that does not say how much moved, which chore leads, or which
+  /// room it sees, is not held to those rules.
   bool matches(DetectorSignal signal) =>
-      signal.targetProbability >= thresholds.minProbability &&
+      thresholds.given(signal.targetProbability) >= thresholds.minProbability &&
       signal.activity >= thresholds.minActivity &&
+      (signal.movement ?? double.infinity) >= thresholds.minMovement &&
       (!thresholds.choreMustLead || signal.targetLeads != false) &&
       (thresholds.rooms.isEmpty || signal.room == null || thresholds.rooms.contains(signal.room));
 
@@ -148,13 +177,14 @@ class DoneGate {
   }
 
   void _record(DetectorSignal signal) {
+    final probability = thresholds.given(signal.targetProbability);
     _signals++;
-    _probabilitySum += signal.targetProbability;
-    if (signal.targetProbability > _probabilityMax) _probabilityMax = signal.targetProbability;
+    _probabilitySum += probability;
+    if (probability > _probabilityMax) _probabilityMax = probability;
     if (signal.at > _lastAt) _lastAt = signal.at;
     final second = signal.at.inSeconds - signal.at.inSeconds % 5;
     if (_timeline.isEmpty || _timeline.last.$1 < second) {
-      _timeline.add((second, double.parse(signal.targetProbability.toStringAsFixed(2))));
+      _timeline.add((second, double.parse(probability.toStringAsFixed(2))));
     }
   }
 }

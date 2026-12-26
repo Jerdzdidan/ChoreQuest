@@ -19,6 +19,7 @@ class ModelCard {
     required this.activityAt,
     required this.grid,
     required this.otherClass,
+    this.watchedAs = const {},
   });
 
   /// Throws when the card does not describe a model this app can run.
@@ -39,6 +40,7 @@ class ModelCard {
       activityAt: outputs['activity'] as int,
       grid: json['movement_energy_grid'] as int? ?? 16,
       otherClass: json['other_class'] as int? ?? classes.indexOf('other'),
+      watchedAs: (json['watched_as'] as Map?)?.cast<String, String>() ?? const {},
     );
     if (card.choreTo - card.choreFrom != card.classes.length || card.window < 1 || card.framesPerSecond < 1) {
       throw const FormatException('model_card.json does not match its own outputs');
@@ -52,8 +54,13 @@ class ModelCard {
   final int window;
   final int embedding;
 
-  /// Every chore by model class, then "other".
+  /// Every chore the model learned, by model class, then "other".
   final List<String> classes;
+
+  /// The chores that share another's class, each with the chore it is
+  /// watched as: folding the towels is watched by what the model learned
+  /// from folding the clothes. Empty on a card from before there were any.
+  final Map<String, String> watchedAs;
 
   /// The rooms the scene head tells apart, in its order.
   final List<String> scenes;
@@ -167,10 +174,23 @@ class TemporalCore {
     return out;
   }
 
+  /// How much the picture moved over that window: its mean movement energy.
+  double get movement {
+    final missing = card.window - _energy.length;
+    var sum = 0.0;
+    for (var row = 0; row < card.window; row++) {
+      sum += _energy[row < missing ? 0 : row - missing];
+    }
+    return sum / card.window;
+  }
+
   /// The LSTM's output for the window just built, as a signal for the
   /// chore with class [target]: the mean of the last [smoothing] outputs,
-  /// with the top chore and the top room of that same mean.
-  DetectorSignal decide(Float32List output, Duration at, int target) {
+  /// with the top chore and the top room of that same mean. The classes in
+  /// [alsoCounts] count as the chore too: its probability is theirs and its
+  /// own together, and it leads when that is no less than any other class's.
+  /// ml/pipeline.py target_probability and leading.
+  DetectorSignal decide(Float32List output, Duration at, int target, {Set<int> alsoCounts = const {}}) {
     _outputs.add(output);
     if (_outputs.length > smoothing) _outputs.removeAt(0);
     final chores = card.choreTo - card.choreFrom;
@@ -189,8 +209,15 @@ class TemporalCore {
       }
     }
     var top = 0;
-    for (var c = 1; c < chores; c++) {
+    var ours = 0.0;
+    var best = 0.0;
+    for (var c = 0; c < chores; c++) {
       if (mean[c] > mean[top]) top = c;
+      if (c == target || alsoCounts.contains(c)) {
+        ours += mean[c];
+      } else if (mean[c] > best) {
+        best = mean[c];
+      }
     }
     var room = 0;
     for (var s = 1; s < rooms; s++) {
@@ -200,10 +227,11 @@ class TemporalCore {
     lastActivity = activity;
     return DetectorSignal(
       at: at,
-      targetProbability: mean[target],
+      targetProbability: ours > 1 ? 1 : ours,
       activity: activity,
+      movement: movement,
       topClass: top,
-      targetLeads: top == target,
+      targetLeads: ours >= best,
       room: rooms == 0 ? null : card.scenes[room],
     );
   }
@@ -224,6 +252,7 @@ class LstmDetector implements ChoreDetector {
   final _signals = StreamController<DetectorSignal>.broadcast();
   final _sinceFrame = Stopwatch();
   int? _target;
+  var _alsoCounts = const <int>{};
   var _busy = false;
   var _stopped = false;
   var _timed = 0;
@@ -244,15 +273,20 @@ class LstmDetector implements ChoreDetector {
   @override
   Stream<DetectorSignal> get signals => _signals.stream;
 
+  /// Every class's smoothed probability at the last signal, for the test
+  /// builds' live view.
+  Float32List get lastChores => _core.lastChores;
+
   @override
   int? classFor(String choreKey) {
-    final index = card.classes.indexOf(choreKey);
+    final index = card.classes.indexOf(card.watchedAs[choreKey] ?? choreKey);
     return index < 0 || index == card.otherClass ? null : index;
   }
 
   @override
-  Future<void> start({required int targetClass}) async {
+  Future<void> start({required int targetClass, Set<int> alsoCounts = const {}}) async {
     _target = targetClass;
+    _alsoCounts = alsoCounts;
     _stopped = false;
     _core.reset();
   }
@@ -274,7 +308,7 @@ class LstmDetector implements ChoreDetector {
       final due = _core.add(embedding, lumaGrid(frame, card.inputSize, grid: card.grid));
       if (due && !_stopped) {
         final output = await temporal.run(_core.window());
-        if (!_stopped) _signals.add(_core.decide(output, at, target));
+        if (!_stopped) _signals.add(_core.decide(output, at, target, alsoCounts: _alsoCounts));
       }
       _totalMs += _sinceFrame.elapsedMilliseconds;
       _timed++;

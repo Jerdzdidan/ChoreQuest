@@ -19,6 +19,7 @@ import java.util.TimeZone
 class MainActivity : FlutterActivity() {
     private var appLock: AppLockChannel? = null
     private var alarmSounds: AlarmSoundsChannel? = null
+    private var tilt: TiltChannel? = null
 
     // Android's file picker for alarm music answers here.
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -29,6 +30,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         alarmSounds?.dispose()
         alarmSounds = null
+        tilt?.stop()
+        tilt = null
         super.onDestroy()
     }
 
@@ -40,6 +43,12 @@ class MainActivity : FlutterActivity() {
 
         // Quest alarm sounds (PS-8): the phone's own, and music added on it.
         alarmSounds = AlarmSoundsChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+
+        // Which way up the phone is, so a quest's pictures are turned upright.
+        tilt = TiltChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+
+        // A buzz and a beep for a child whose phone is strapped on.
+        CueChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
 
         // The phone's timezone as an IANA name such as "Asia/Manila", so the
         // server can count days at local midnight. Reading it needs no

@@ -1,16 +1,21 @@
 """What the training scripts share, and what must match the phone exactly.
 
-Three things here are copies of the app's own code, kept line for line, because
+Five things here are copies of the app's own code, kept line for line, because
 a model trained on numbers the phone computes differently is a different model:
 
-- prepare(): the picture the CNN sees. The centre square, sampled to
-  size x size by nearest pixel, RGB scaled from 0..255 to -1..1.
+- prepare(): the picture the CNN sees. The centre square, shrunk to
+  size x size by averaging, RGB scaled from 0..255 to -1..1.
   (mobile/lib/core/quest_session/frame_prep.dart, prepareYuv)
 - movement_energy(): how much the picture changed between two prepared frames,
   the one extra number per frame the LSTM gets.
   (mobile/lib/core/quest_session/lstm_detector.dart, movementEnergy)
 - smooth(): each signal is the mean of the model's last three outputs.
   (mobile/lib/core/quest_session/lstm_detector.dart, TemporalCore)
+- target_probability() and leading(): the chore's probability with those of
+  the chores that count as doing it, put right for a child who was given that
+  chore, and whether it leads.
+  (mobile/lib/core/quest_session/lstm_detector.dart, TemporalCore.decide, and
+  done_gate.dart, GateThresholds.given)
 - DoneGate: when the Done button appears.
   (mobile/lib/core/quest_session/done_gate.dart)
 
@@ -26,9 +31,12 @@ are plain arithmetic run, and can be checked, on a machine without it.
 """
 import csv
 import json
+import math
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -62,6 +70,7 @@ POOLED = 1280  # MobileNetV2's pooled features
 EMBED = 256    # the projection the backbone ends with
 GRID = 16      # movement energy is sampled on a 16 x 16 grid
 SMOOTHING = 3  # each signal is the mean of the last three outputs, as on the phone
+PREPARED = 2   # goes up when prepare() changes: 2 since it averages instead of picking the nearest pixel
 SHORT_SIDE = 256  # clips and cached frames are this tall (or wide), no more
 # scene: the room the clip was filmed in, where its source says (EPIC is all
 # kitchen; Charades-Ego names its room); empty when it does not, and a chore's
@@ -87,6 +96,9 @@ HOMER_LABELS = ML / "labels" / "homer_v2"
 HOMER_SEGMENTS = HOMER_LABELS / "segments.csv"  # the team's labels: video_id, start, end, chore_key
 HOMER_PEOPLE = HOMER_LABELS / "videos.csv"      # per video: who recorded it (as far as the team can tell), done or skipped
 SEGMENT_COLUMNS = ["video_id", "start", "end", "chore_key"]
+# EPIC's rows that someone looked at, in the same columns: they overrule the
+# manifest's verbs and nouns. "none" is a row that shows no chore after all.
+EPIC_SEGMENTS = ML / "labels" / "epic_kitchens_100" / "segments.csv"
 PEOPLE_COLUMNS = ["video_id", "person", "status"]
 
 # The manifest names HomER's categories as its card does; the data uses codes.
@@ -97,18 +109,21 @@ HOMER_CATEGORY_CODES = {
     "Indoor Plant Activities": "indoor_plants_activities",
     "Home Organization": "home_organization",
     "Food Preparation": "food_preparation",
+    "Desk & Office Tasks": "desk_office_tasks",
 }
 
 # Charades-Ego (QA of 6 December 2026): AI2's paired first- and third-person
 # videos of scripted indoor activities, under AI2's licence for non-commercial
-# use. Only its first-person videos are kept (id ending in EGO), and only
-# stretches with nothing chore-like in them become "other" clips: reading,
-# a phone or laptop, sitting, walking about (02_extract_clips.py).
+# use. Only its first-person videos are kept (id ending in EGO). Stretches with
+# nothing chore-like in them become "other" clips: a phone or laptop, sitting,
+# walking about; and since 25 December 2026 its chore stretches, each one
+# looked at and labelled, teach the chores too (02_extract_clips.py).
 CHARADES_EGO_LABELS_URL = "https://ai2-public-datasets.s3-us-west-2.amazonaws.com/charades/CharadesEgo.zip"
 CHARADES_EGO_VIDEOS_URL = "https://ai2-public-datasets.s3-us-west-2.amazonaws.com/charades/CharadesEgo_v1_480.tar"
 CHARADES_EGO = RAW / "charades_ego"                   # annotations (never committed)
 CHARADES_EGO_VIDEOS = CHARADES_EGO / "videos"         # the first-person videos, 480p
 CHARADES_EGO_CSVS = ("CharadesEgo_v1_train.csv", "CharadesEgo_v1_test.csv")
+CHARADES_SEGMENTS = ML / "labels" / "charades_ego" / "segments.csv"  # video_id, start, end, chore_key, as HomER's
 
 
 def fail(message):
@@ -123,12 +138,21 @@ def load_manifest():
 
 
 def class_keys(manifest):
-    """Chore keys by model class, then "other" last, as the model's outputs."""
-    lstm = sorted((c for c in manifest["chores"] if c["verification_mode"] == "lstm"), key=lambda c: c["model_class"])
+    """What the model learns, by model class, then "other" last, as the model's
+    outputs. A class goes by the key of the chore it is learned from; the
+    chores that share it (watched_as) are not classes of their own."""
+    lstm = sorted((c for c in manifest["chores"] if c["verification_mode"] == "lstm" and not c.get("watched_as")),
+                  key=lambda c: c["model_class"])
     keys = [c["key"] for c in lstm]
     if [c["model_class"] for c in lstm] != list(range(len(keys))) or manifest["other_class"] != len(keys):
         fail("model classes must run 0..n-1 with other_class = n; run check_manifest.py")
     return keys + ["other"]
+
+
+def class_of(manifest):
+    """Every movement-checked chore's class key: its own, or that of the chore
+    it is watched as."""
+    return {c["key"]: c.get("watched_as") or c["key"] for c in manifest["chores"] if c["verification_mode"] == "lstm"}
 
 
 def scene_keys(manifest):
@@ -162,16 +186,29 @@ def input_size(config=None):
 
 # ---------------------------------------------------------------- copied from the phone
 
-def prepare(frame, size):
-    """An RGB frame (H x W x 3, uint8) as the CNN takes it: the centre square,
-    nearest-sampled to size x size, scaled to -1..1. As prepareYuv does."""
-    height, width = frame.shape[:2]
+def prepare(frames, size):
+    """An RGB frame (H x W x 3, uint8), or a stack of them, as the CNN takes
+    it: the centre square, shrunk to size x size, each pixel the mean of the
+    ones it stands for, scaled to -1..1. As prepareYuv does, but for its
+    rounding of colour: it averages a phone's YUV frame, this one RGB."""
+    height, width = frames.shape[-3:-1]
     side = min(width, height)
     left = (width - side) // 2
     top = (height - side) // 2
-    points = (np.arange(size) * side) // size
-    square = frame[top + points][:, left + points]
-    return square.astype(np.float32) / 127.5 - 1.0
+    square = frames[..., top:top + side, left:left + side, :]
+    starts = (np.arange(size) * side) // size
+    # How many rows (and columns) of the square each small one stands for.
+    counts = np.maximum(np.diff(np.append(starts, side)), 1)
+    rows = np.zeros((*frames.shape[:-3], size, side, 3), np.float32)
+    small = np.zeros((*frames.shape[:-3], size, size, 3), np.float32)
+    for k in range(counts.max()):
+        at = np.nonzero(counts > k)[0]
+        rows[..., at, :, :] += square[..., starts[at] + k, :, :]
+    for k in range(counts.max()):
+        at = np.nonzero(counts > k)[0]
+        small[..., at, :] += rows[..., starts[at] + k, :]
+    small /= (counts[:, None, None] * counts[None, :, None]).astype(np.float32)
+    return small / 127.5 - 1.0
 
 
 def movement_energy(previous, current):
@@ -251,9 +288,10 @@ def labelled_ends(count, history=0):
 class DoneGate:
     """When Done appears. done_gate.dart, line for line."""
 
-    def __init__(self, min_probability, min_activity, min_seconds, gap_seconds, chore_must_lead=False):
+    def __init__(self, min_probability, min_activity, min_seconds, gap_seconds, chore_must_lead=False, min_movement=0.0):
         self.min_probability = min_probability
         self.min_activity = min_activity
+        self.min_movement = min_movement
         self.min_seconds = min_seconds
         self.gap_seconds = gap_seconds
         self.chore_must_lead = chore_must_lead
@@ -262,15 +300,15 @@ class DoneGate:
         self.done_at = None
         self.active_seconds = 0.0
 
-    def matches(self, probability, activity, leads=True):
+    def matches(self, probability, activity, leads=True, movement=1.0):
         return (probability >= self.min_probability and activity >= self.min_activity
-                and (leads or not self.chore_must_lead))
+                and movement >= self.min_movement and (leads or not self.chore_must_lead))
 
-    def feed(self, at, probability, activity, leads=True):
+    def feed(self, at, probability, activity, leads=True, movement=1.0):
         """One signal, at seconds into the session; leads says whether the
         chore was the top guess. Returns the time Done became available, if
         this signal made it so."""
-        if not self.matches(probability, activity, leads):
+        if not self.matches(probability, activity, leads, movement):
             return None
         if self.first_movement is None:
             self.first_movement = at
@@ -297,20 +335,65 @@ def thresholds_for(config, chore_key, catalogue_min_seconds):
         return entry.get(key, defaults.get(key, fallback))
 
     min_seconds = entry.get("min_seconds", catalogue_min_seconds if catalogue_min_seconds is not None else defaults.get("min_seconds", 30))
+    odds = float(pick("assigned_odds", 1))
     return {
         "min_probability": float(pick("min_probability", 0.6)),
         "min_activity": float(pick("min_activity", 0.3)),
+        "min_movement": float(pick("min_movement", 0)),
+        "assigned_odds": odds if odds > 0 else 1.0,
         "min_seconds": int(min_seconds),
         "gap_seconds": int(pick("gap_seconds", 8)),
         "chore_must_lead": pick("chore_must_lead", False) is True,
+        "also_counts": [k for k in entry.get("also_counts", []) if isinstance(k, str)],
     }
 
 
-def done_time(signals, target, gate):
-    """When Done appeared in a session, from its signals (seconds, chore
-    probabilities, activity), for the chore at index target; None if never."""
-    for at, probabilities, activity in signals:
-        when = gate.feed(at, float(probabilities[target]), float(activity), int(np.argmax(probabilities)) == target)
+def counted(keys, classes, chore_key, also_counts=()):
+    """Which outputs count as doing a chore: its own class first, then those
+    of the chores its config names in also_counts (what a child does along
+    the way, or what looks the same from their head). keys: class_keys;
+    classes: class_of. A chore the model does not know adds nothing."""
+    out = [keys.index(classes[chore_key])]
+    for key in also_counts:
+        if key in classes and keys.index(classes[key]) not in out:
+            out.append(keys.index(classes[key]))
+    return out
+
+
+def target_probability(probabilities, target, odds=1.0):
+    """The chore's probability for every signal of a session (n, classes):
+    the sum over target, the outputs that count as it (counted), put right for
+    a child who was told to do it. The model learned with every chore about
+    equally often, so each is a rare thing to it; this child was given this
+    one, which makes its odds `odds` times what the model says (assigned_odds
+    in the config; Bayes' rule)."""
+    says = np.minimum(probabilities[:, target].sum(axis=1), 1.0)
+    return says * odds / (says * odds + 1.0 - says)
+
+
+def even_odds(truth, target, other):
+    """What each window weighs when asking how well a phone tells one chore
+    from everything else, for a child who was given it and is at it half of the
+    time: half of the weight on the chore's own windows, a quarter on "other"
+    (index other), a quarter on the other chores, each class alike. The windows
+    of what counts as the chore too weigh nothing. truth: each window's class;
+    target: from counted."""
+    weights = np.zeros(len(truth))
+    rest = [c for c in np.unique(truth) if c not in target and c != other]
+    for share, group in ((0.5, target[:1]), (0.25, [other]), (0.25, rest)):
+        for c in group:
+            mine = truth == c
+            weights[mine] = share / len(group) / max(mine.sum(), 1)
+    return weights / max(weights.sum(), 1e-12)
+
+
+def done_time(signals, target, gate, odds=1.0):
+    """When Done appeared in a session, from its signals (session_signals),
+    for the chore whose outputs are target (counted); None if never."""
+    for at, probabilities, activity, movement in signals:
+        row = np.asarray(probabilities)[None]
+        when = gate.feed(at, float(target_probability(row, target, odds)[0]), float(activity),
+                         bool(leading(row, target)[0]), float(movement))
         if when is not None:
             return when
     return None
@@ -413,16 +496,83 @@ def video_seconds(path):
     return float(out)
 
 
-def decode(path, fps):
-    """Every frame of a cut clip at fps, as uint8 RGB (T, H, W, 3)."""
-    width, height = video_size(path)
+def decode(path, fps, picture=None):
+    """Every frame of a cut clip at fps, as uint8 RGB (T, H, W, 3). With
+    picture (picture_of), that part of a whole video, shrunk as 02 shrinks a
+    clip."""
+    if picture is None:
+        width, height = video_size(path)
+        filters = f"fps={fps}"
+    else:
+        w, h, x, y = picture
+        width, height = (round(side * SHORT_SIDE / min(w, h) / 2) * 2 for side in (w, h))
+        filters = f"crop={w}:{h}:{x}:{y},fps={fps},scale={width}:{height}"
     raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"fps={fps}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        ["ffmpeg", "-v", "error", "-i", str(path), "-vf", filters, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
         capture_output=True, check=True,
     ).stdout
     frame = width * height * 3
     count = len(raw) // frame
     return np.frombuffer(raw[: count * frame], dtype=np.uint8).reshape(count, height, width, 3)
+
+
+# ---------------------------------------------------------------- Charades-Ego
+
+def charades_rows():
+    """Charades-Ego's verified first-person videos, by id; None without its
+    annotations."""
+    files = [CHARADES_EGO / name for name in CHARADES_EGO_CSVS]
+    if not all(f.exists() for f in files):
+        return None
+    rows = {}
+    for file in files:
+        with open(file, encoding="utf-8", newline="") as f:
+            rows.update({r["id"]: r for r in csv.DictReader(f) if r["egocentric"] == "Yes" and r["verified"] == "Yes"})
+    return rows
+
+
+def charades_actions(row):
+    """What goes on in one of its videos: (action, start, end), the action by
+    its code (c000 to c156), the times in seconds."""
+    found = [item.split() for item in (row["actions"] or "").split(";") if item]
+    return [(action, float(start), float(end)) for action, start, end in found]
+
+
+_pictures = {}
+_pictures_lock = threading.Lock()
+
+
+def picture_of(video):
+    """The part of a Charades-Ego video that holds a picture, as (width,
+    height, x, y): some were filmed upright and carry black bars. A row or
+    column is bar when it is black in every one of eight frames across the
+    video."""
+    with _pictures_lock:
+        if video in _pictures:
+            return _pictures[video]
+    width, height = video_size(video)
+    across = 160
+    down = max(2, round(across * height / width / 2) * 2)
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(video), "-vf", f"fps=8/{max(1.0, video_seconds(video)):.2f},scale={across}:{down}",
+         "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
+    frames = np.frombuffer(raw[: len(raw) // (across * down) * across * down], np.uint8).reshape(-1, down, across)
+    picture = (width, height, 0, 0)
+    if len(frames):
+        def extent(lit):
+            kept = np.nonzero(lit)[0]
+            return (kept[0], kept[-1] + 1) if len(kept) else (0, len(lit))
+        left, right = extent(np.percentile(frames, 99, axis=(0, 1)) > 14)
+        top, bottom = extent(np.percentile(frames, 99, axis=(0, 2)) > 14)
+        if right - left < 0.94 * across or bottom - top < 0.94 * down:
+            # A little inside the edge, where the bar's border is blurred.
+            x, y = math.ceil((left + 1) * width / across), math.ceil((top + 1) * height / down)
+            w, h = math.floor((right - left - 2) * width / across), math.floor((bottom - top - 2) * height / down)
+            if w >= width / 4 and h >= height / 4:
+                picture = (w // 2 * 2, h // 2 * 2, x, y)
+    with _pictures_lock:
+        _pictures[video] = picture
+    return picture
 
 
 # ---------------------------------------------------------------- the network
@@ -612,7 +762,8 @@ def session_signals(parts, temporal):
     """The signals a phone would make over a session, from each clip's frame
     embeddings and movement energy (joined in order), and temporal: a function
     from windows (n, 16, 257) to (chore probabilities (n, classes), activity
-    (n,)). One signal every FPS frames: (seconds, probabilities, activity)."""
+    (n,)). One signal every FPS frames: (seconds, probabilities, activity,
+    movement), the last the mean movement energy of the window."""
     if not parts:
         return []
     embeddings = np.concatenate([e for e, _ in parts])
@@ -620,8 +771,9 @@ def session_signals(parts, temporal):
     ends = signal_frames(len(embeddings))
     if not ends:
         return []
-    probabilities, activity = smooth(*temporal(np.stack([window_at(embeddings, energy, end) for end in ends])))
-    return [(end / FPS, probabilities[i], float(activity[i])) for i, end in enumerate(ends)]
+    windows = np.stack([window_at(embeddings, energy, end) for end in ends])
+    probabilities, activity = smooth(*temporal(windows))
+    return [(end / FPS, probabilities[i], float(activity[i]), float(windows[i, :, -1].mean())) for i, end in enumerate(ends)]
 
 
 def smooth(probabilities, activity):
@@ -665,35 +817,59 @@ def deployable(temperature=1.0):
 
 def session_arrays(signals):
     """A session's signals as arrays: times (n,), probabilities (n, classes),
-    activity (n,)."""
+    activity (n,), movement (n,)."""
     if not signals:
-        return np.zeros(0), np.zeros((0, 0)), np.zeros(0)
-    return (np.array([s[0] for s in signals], dtype=np.float64), np.stack([s[1] for s in signals]),
-            np.array([s[2] for s in signals], dtype=np.float64))
+        return np.zeros(0), np.zeros((0, 0)), np.zeros(0), np.zeros(0)
+    times, probabilities, activity, movement = zip(*signals)
+    return np.array(times, np.float64), np.stack(probabilities), np.array(activity, np.float64), np.array(movement, np.float64)
 
 
-def leading(probabilities, target, chore_must_lead):
-    """For chore_must_lead: where the chore at index target is the top guess
-    of a session's probabilities (n, classes), ties to the first as on the
-    phone. None when the rule is off."""
-    return np.argmax(probabilities, axis=1) == target if chore_must_lead else None
+def leading(probabilities, target):
+    """Where the chore leads (n, classes) probabilities: the outputs that count
+    as it (target, from counted), taken together, are no less than any other."""
+    rest = np.delete(probabilities, target, axis=1)
+    return probabilities[:, target].sum(axis=1) >= rest.max(axis=1)
 
 
-def fast_done_time(times, probability, activity, min_probability, min_activity, min_seconds, gap_seconds,
-                   leads=None):
-    """DoneGate over a whole session at once, for one chore's probabilities:
-    the same answer, without a Python loop per signal. leads, from leading(),
-    keeps only the signals where the chore was the top guess."""
-    keep = (probability >= min_probability) & (activity >= min_activity)
-    if leads is not None:
-        keep &= leads
-    matched = times[keep]
+def counting(session, target, settings):
+    """Which of a session's signals (session_arrays) count as the chore whose
+    outputs are target (counted), at its settings (thresholds_for):
+    DoneGate.matches for all of them at once."""
+    _, probabilities, activity, movement = session
+    says = ((target_probability(probabilities, target, settings["assigned_odds"]) >= settings["min_probability"])
+            & (activity >= settings["min_activity"]) & (movement >= settings["min_movement"]))
+    return says & leading(probabilities, target) if settings["chore_must_lead"] else says
+
+
+def fast_done_time(times, counts, min_seconds, gap_seconds):
+    """DoneGate over a whole session at once, from which of its signals count:
+    the same answer, without a Python loop per signal."""
+    matched = times[counts]
     if len(matched) == 0:
         return None
     gaps = np.diff(matched)
     active = np.concatenate([[0.0], np.cumsum(np.where((gaps >= 0) & (gaps <= gap_seconds), gaps, 0.0))])
     reached = np.nonzero(active >= min_seconds)[0]
     return float(matched[reached[0]]) if len(reached) else None
+
+
+def done_at(session, target, settings):
+    """When Done would appear in a session (session_arrays) for the chore whose
+    outputs are target (counted), at its settings (thresholds_for); None if
+    never."""
+    return fast_done_time(session[0], counting(session, target, settings), settings["min_seconds"], settings["gap_seconds"])
+
+
+def converter_for(model, shape, tf):
+    """A converter from the model exported as a SavedModel with one fixed input
+    shape. With Keras 3 (TensorFlow 2.16 on), converting a tf.function of the
+    model leaves its weights as variables the TFLite interpreter cannot read
+    (READ_VARIABLE fails), and converting the Keras model directly cannot lower
+    the LSTM; exporting first freezes the weights and handles both."""
+    folder = tempfile.mkdtemp(prefix="chorequest-export-")
+    model.export(folder, format="tf_saved_model", verbose=False,
+                 input_signature=[tf.TensorSpec(shape, tf.float32)])
+    return tf.lite.TFLiteConverter.from_saved_model(folder), folder
 
 
 class Lite:

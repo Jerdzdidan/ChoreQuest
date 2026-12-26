@@ -9,9 +9,12 @@ Where it looks (all under ml/, none of it committed):
     labels/epic_kitchens_100/EPIC_100_train.csv, EPIC_100_validation.csv,
         EPIC_100_verb_classes.csv, EPIC_100_noun_classes.csv
         (from github.com/epic-kitchens/epic-kitchens-100-annotations)
+    labels/epic_kitchens_100/segments.csv         (optional: rows looked at)
     data/raw/epic_kitchens_100/<participant>/videos/<video_id>.MP4   (optional)
-    labels/homer_v2/segments.csv and videos.csv   (the team's, 10_label_homer.py)
+    labels/homer_v2/segments.csv and videos.csv   (10_label_homer.py)
     data/homer_v2/videos.json                     (00_intake.py: the video links)
+    labels/charades_ego/segments.csv              (video_id, start, end, chore_key)
+    data/raw/charades_ego/                        (00_intake.py --charades-ego)
     data/raw/own/<household>/<chore key or other>/<any video>   (M10)
 
 EPIC-KITCHENS-100's videos are full-HD originals of 1 to 6 GB, served by the
@@ -19,33 +22,51 @@ University of Bristol (data.bris.ac.uk) at about half a megabyte a second per
 connection. So an EPIC video is not downloaded: FFmpeg reads only the seconds a
 clip needs, straight from Bristol, with HTTP range requests, and --jobs clips
 are cut at once. A video already under data/raw/epic_kitchens_100/ is used
-instead. The "other" clips from HomER (below) are cut from HomER's links the
-same way.
-
-HomER v2's labelled videos are 146 MB to 1 GB each, so they are fetched one at
-a time: downloaded to data/raw/homer_v2/, every segment cut, then the original
-deleted, so the disk holds one video at most. A link that has expired stops the
-run with a note to run 00_intake.py again, which refreshes them; clips already
+instead. HomER v2's videos are 146 MB to 1 GB each and are read from HomER's
+links the same way (a copy under data/raw/homer_v2/ is used instead). Those
+links expire: run 00_intake.py again to refresh them, then this; clips already
 cut stay cut.
 
 For EPIC-KITCHENS a row is a chore's when its verb is one of the chore's verbs
 and one of the row's nouns is one of its nouns (a chore that lists no verbs, or
 no nouns, matches on the other alone). A row two chores would both claim is
 left out, since a clip labelled two ways teaches the model a contradiction; the
-report lists which chores collide, so the manifest can be narrowed. HomER's
-segments are labelled by chore (the team's labels), and every one is kept;
-one longer than a minute becomes consecutive clips of up to a minute. Your own
+report lists which chores collide, so the manifest can be narrowed. A chore
+that shares another's class (watched_as) is cut under that class's key.
+
+Verbs and nouns say little about some chores: "put down cutlery" is a table
+being set, a drawer being filled or a sink being emptied. So a source can name
+words that rule a row out (but_not), or say that its rows only count once
+someone has looked at them (looked_at); and segments.csv holds what they saw,
+as video_id, start, end, chore_key ("other", or "none" for no chore at all).
+It overrules the verbs and nouns: a row that touches a stretch in it is left
+out, and the stretch itself is cut, whole when it is a row of the dataset's and
+in pieces of up to 20 seconds otherwise.
+
+HomER's and Charades-Ego's chore clips come from label files. HomER's videos
+run five to ten minutes of one chore, and two moments a minute apart teach more
+than sixty seconds in a row, so each video gives 20-second stretches spread
+evenly over what is labelled: four to twelve a video, more where a chore has
+few videos, leaving out the seconds at a video's ends where the camera is being
+started and stopped. Charades-Ego's stretches are a few seconds each and are
+kept whole. Some of its videos are upright phone pictures with black bars at
+the sides; the bars are cut away, since no phone gives the model any. Your own
 recordings are filed by folder.
 
 "other" (not doing any chore) comes from the manifest's other_sources: EPIC
 rows matched the same way, claimed as "other" and so also dropped when a chore
 claims them too; and evenly spaced stretches of whole HomER videos from the
 categories that hold no chore, leaving out any video whose description uses a
-chore's words; and stretches of Charades-Ego's verified first-person videos in
-which every action is one the manifest lists as no chore (reading, a phone, a
-laptop, sitting, walking about) and nothing else happens within a second, cut
-into clips of up to clip_seconds, at most clips of them in turn from each
-person. Its videos come from 00_intake.py --charades-ego.
+chore's words and any that is labelled or marked skipped; and stretches of
+Charades-Ego's verified first-person videos in which every action is one the
+manifest lists as no chore (a phone, a laptop, sitting, eating, walking about)
+and nothing else happens within a second, cut into clips of up to clip_seconds,
+at most clips of them in turn from each person. The label files may name "other"
+stretches too.
+
+A clip already cut under another label (its chore changed in the manifest or
+the label files) is moved to the new one, with its saved features, not cut
+again.
 
 Each clip is cut with FFmpeg into data/clips/<label>/, silent, 8 frames a
 second, 256 pixels on its short side: the model looks at 192 or 224 pixels four
@@ -66,6 +87,7 @@ show before training. Your own clips are also tallied per chore and per home.
 import argparse
 import ast
 import csv
+import math
 import re
 import subprocess
 import threading
@@ -84,6 +106,13 @@ MIN_SECONDS = 2.0
 MAX_SECONDS = 60.0
 THIN = 40
 FLOOR = 20
+
+# HomER's labelled videos: stretches this long, spread over each video, as many
+# as bring a chore's videos near the target together, within these limits.
+STRETCH = 20.0
+STRETCH_TARGET = 240
+STRETCHES = (4, 12)
+EDGE = 5.0  # seconds at a video's start and end, where the camera is handled
 
 # Where Bristol serves EPIC-KITCHENS: the 55 original videos (P01_01) by split,
 # the 2020 extension (P01_101) by participant.
@@ -109,16 +138,16 @@ def class_keys(kind):
 
 
 def epic_wants(manifest):
-    """(label, verbs, nouns) for every EPIC source: the chores', then other's."""
-    wants = []
-    for chore in manifest["chores"]:
-        for source in chore.get("sources", []):
-            if source["dataset"] == "epic_kitchens_100":
-                wants.append((chore["key"], set(source.get("verbs", [])), set(source.get("nouns", []))))
-    for source in manifest.get("other_sources", []):
-        if source["dataset"] == "epic_kitchens_100":
-            wants.append(("other", set(source.get("verbs", [])), set(source.get("nouns", []))))
-    return wants
+    """(label, verbs, nouns, but_not) for every EPIC source whose rows count
+    unseen: the chores' (each under its class's key), then other's."""
+    classes = p.class_of(manifest)
+    sources = [(classes.get(chore["key"], chore["key"]), source)
+               for chore in manifest["chores"] for source in chore.get("sources", [])]
+    sources += [("other", source) for source in manifest.get("other_sources", [])]
+    return [(label, set(source.get("verbs", [])), set(source.get("nouns", [])), re.compile(
+                "|".join(rf"\b{re.escape(word)}" for word in source["but_not"])) if source.get("but_not") else None)
+            for label, source in sources
+            if source["dataset"] == "epic_kitchens_100" and not source.get("looked_at")]
 
 
 def epic_candidates(manifest):
@@ -127,67 +156,111 @@ def epic_candidates(manifest):
     if verbs is None or nouns is None or not all(f.exists() for f in files):
         print("EPIC-KITCHENS: label files not found under ml/labels/epic_kitchens_100/; skipped")
         return [], Counter()
-    wants = epic_wants(manifest)
-    found, ambiguous = [], Counter()
+    wants, classes = epic_wants(manifest), p.class_of(manifest)
+    looked_at = defaultdict(list)
+    for row in p.read_rows(p.EPIC_SEGMENTS, p.SEGMENT_COLUMNS):
+        looked_at[row["video_id"]].append((float(row["start"]), float(row["end"]), row["chore_key"]))
+    found, ambiguous, names = [], Counter(), {}
+
+    def clip(label, video_id, start, end, name):
+        participant = video_id.split("_")[0]
+        return {
+            "label": label,
+            "source": "epic_kitchens_100",
+            "household": f"epic-{participant}",
+            "video": p.RAW / "epic_kitchens_100" / participant / "videos" / f"{video_id}.MP4",
+            "video_id": video_id,
+            "start": start,
+            "end": min(end, start + MAX_SECONDS),
+            "name": f"epic_{name}",
+            "remote": True,
+            "scene": "kitchen",
+        }
+
     for file in files:
         for row in read_csv(file):
             verb = verbs.get(int(row["verb_class"]))
             row_nouns = {nouns.get(int(n)) for n in ast.literal_eval(row["all_noun_classes"])}
-            claims = {key for key, vs, ns in wants if (not vs or verb in vs) and (not ns or row_nouns & ns)}
+            start, end = seconds(row["start_timestamp"]), seconds(row["stop_timestamp"])
+            if row["video_id"] in looked_at:
+                names[(row["video_id"], round(start, 2), round(end, 2))] = row["narration_id"]
+                if any(a < end and start < b for a, b, _ in looked_at[row["video_id"]]):
+                    continue
+            claims = {key for key, vs, ns, but_not in wants if (not vs or verb in vs) and (not ns or row_nouns & ns)
+                      and not (but_not and but_not.search(row["narration"].lower()))}
             if len(claims) > 1:
                 ambiguous[tuple(sorted(claims))] += 1
                 continue
             if not claims:
                 continue
-            start, end = seconds(row["start_timestamp"]), seconds(row["stop_timestamp"])
-            if end - start < MIN_SECONDS:
+            if end - start >= MIN_SECONDS:
+                found.append(clip(claims.pop(), row["video_id"], start, end, row["narration_id"]))
+    # First, so that --max-per-chore keeps them.
+    seen = []
+    for video_id, parts in sorted(looked_at.items()):
+        for start, end, key in parts:
+            label = "other" if key == "other" else classes.get(key)
+            if label is None or end - start < MIN_SECONDS:
                 continue
-            participant = row["participant_id"]
-            found.append({
-                "label": claims.pop(),
-                "source": "epic_kitchens_100",
-                "household": f"epic-{participant}",
-                "video": p.RAW / "epic_kitchens_100" / participant / "videos" / f"{row['video_id']}.MP4",
-                "video_id": row["video_id"],
-                "start": start,
-                "end": min(end, start + MAX_SECONDS),
-                "name": f"epic_{row['narration_id']}",
-                "remote": True,
-                "scene": "kitchen",
-            })
-    return found, ambiguous
+            row = names.get((video_id, round(start, 2), round(end, 2)))
+            pieces = [(start, end)] if row else stretches(start, end, math.ceil((end - start) / STRETCH))
+            seen += [clip(label, video_id, a, b, row or f"{video_id}_{int(a * 10):06d}_{int(b * 10):06d}") for a, b in pieces]
+    return seen + found, ambiguous
 
 
-def homer_candidates(keys):
-    """Every labelled HomER segment of a chore the model learns (or "other"),
-    cut into clips of up to a minute; and the labelled segments the model does
-    not use, counted by chore (a manual chore, until it is switched on)."""
+def stretches(start, end, count):
+    """At most count pieces of STRETCH seconds, evenly spaced over start..end;
+    all of it, in pieces of about that length, when it is no longer."""
+    length = end - start
+    if length <= count * STRETCH:
+        pieces = max(1, math.ceil(length / STRETCH))
+        return [(start + length * i / pieces, start + length * (i + 1) / pieces) for i in range(pieces)]
+    step = (length - STRETCH) / (count - 1) if count > 1 else 0.0
+    return [(start + step * i, start + step * i + STRETCH) for i in range(count)]
+
+
+def homer_candidates(classes):
+    """Stretches of every labelled HomER segment of a chore the model learns
+    (or "other"), read from HomER's links; and the labelled segments the model
+    does not use, counted by chore (a manual chore, until it is switched on).
+    classes: every movement-checked chore's class key (pipeline.class_of)."""
     segments = p.read_rows(p.HOMER_SEGMENTS, p.SEGMENT_COLUMNS)
     if not segments:
         print("HomER v2: no segments labelled yet (labels/homer_v2/segments.csv); skipped")
         return [], Counter()
+    lengths = {i: float(r.get("duration_sec") or 0) for i, r in p.homer_videos().items()} if p.HOMER_VIDEOS.exists() else {}
     people = {r["video_id"]: r for r in p.read_rows(p.HOMER_PEOPLE, p.PEOPLE_COLUMNS)}
-    found, unused = [], Counter()
+    used, unused = defaultdict(list), Counter()
     for row in segments:
         key = row["chore_key"]
-        if key not in keys:
+        label = "other" if key == "other" else classes.get(key)
+        if label is None:
             unused[key] += 1
             continue
         video_id = str(row["video_id"])
-        start, end = float(row["start"]), float(row["end"])
-        while end - start >= MIN_SECONDS:
-            piece = min(end, start + MAX_SECONDS)
-            found.append({
-                "label": key,
-                "source": "homer_v2",
-                "household": f"homer-{p.homer_person(video_id, people)}",
-                "video": p.RAW / "homer_v2" / f"{video_id}.mp4",
-                "video_id": video_id,
-                "start": start,
-                "end": piece,
-                "name": f"homer_{video_id}_{int(start * 10):06d}",
-            })
-            start = piece
+        start, end = max(float(row["start"]), EDGE), float(row["end"])
+        if lengths.get(video_id):
+            end = min(end, lengths[video_id] - EDGE)
+        if end - start >= MIN_SECONDS:
+            used[(label, video_id)].append((start, end))
+    videos = Counter(label for label, _ in used)
+    found = []
+    for (label, video_id), parts in used.items():
+        count = min(STRETCHES[1], max(STRETCHES[0], round(STRETCH_TARGET / videos[label])))
+        total = sum(end - start for start, end in parts)
+        for start, end in parts:
+            for piece, piece_end in stretches(start, end, max(1, round(count * (end - start) / total))):
+                found.append({
+                    "label": label,
+                    "source": "homer_v2",
+                    "household": f"homer-{p.homer_person(video_id, people)}",
+                    "video": p.RAW / "homer_v2" / f"{video_id}.mp4",
+                    "video_id": video_id,
+                    "start": piece,
+                    "end": piece_end,
+                    "name": f"homer_{video_id}_{int(piece * 10):06d}_{int(piece_end * 10):06d}",
+                    "remote": True,
+                })
     return found, unused
 
 
@@ -200,7 +273,10 @@ def chore_words(manifest):
 
 def homer_other_candidates(manifest):
     """Evenly spaced stretches of HomER videos from the categories that hold
-    no chore, labelled "other". Each video counts as its own person, unless the
+    no chore, labelled "other", but for the videos someone has looked at:
+    the labelled ones say themselves what is a chore, and those marked
+    skipped are too near one to be called "other" (people fold towels in the
+    personal-care videos). Each video counts as its own person, unless the
     team marked it otherwise."""
     sources = [s for s in manifest.get("other_sources", []) if s["dataset"] == "homer_v2"]
     if not sources:
@@ -211,11 +287,13 @@ def homer_other_candidates(manifest):
     rows = p.homer_videos()
     patterns = chore_words(manifest)
     people = {r["video_id"]: r for r in p.read_rows(p.HOMER_PEOPLE, p.PEOPLE_COLUMNS)}
+    seen = {str(r["video_id"]) for r in p.read_rows(p.HOMER_SEGMENTS, p.SEGMENT_COLUMNS)}
+    seen |= {v for v, r in people.items() if r["status"] == "skipped"}
     found = []
     for source in sources:
         queues = []
         for code in sorted(source["category_codes"]):
-            videos = [r for r in rows.values() if r.get("category") == code
+            videos = [r for r in rows.values() if r.get("category") == code and str(r["id"]) not in seen
                       and not any(pt.search((r.get("description") or "").lower()) for pt in patterns)]
             queues.append(sorted(videos, key=lambda r: int(r["id"])))
         picked = []
@@ -252,9 +330,8 @@ def charades_stretches(row, allowed, min_seconds, pad=1.0):
     at least min_seconds."""
     length = float(row["length"] or 0)
     keep, others = [], []
-    for item in filter(None, (row["actions"] or "").split(";")):
-        cls, start, end = item.split()
-        (keep if cls in allowed else others).append((float(start), min(float(end), length)))
+    for action, start, end in p.charades_actions(row):
+        (keep if action in allowed else others).append((start, min(end, length)))
     merged = []
     for start, end in sorted(keep):
         if merged and start <= merged[-1][1]:
@@ -271,6 +348,54 @@ def charades_stretches(row, allowed, min_seconds, pad=1.0):
     return found
 
 
+def charades_rooms(manifest):
+    """The scene head's room for each of Charades-Ego's."""
+    return {k: v for s in manifest.get("other_sources", []) if s["dataset"] == "charades_ego"
+            for k, v in s.get("scenes", {}).items()}
+
+
+def charades_clip(row, start, end, label, rooms):
+    return {
+        "label": label,
+        "source": "charades_ego",
+        "household": f"charades-{row['subject']}",
+        "video": p.CHARADES_EGO_VIDEOS / f"{row['id']}.mp4",
+        "video_id": row["id"],
+        "start": start,
+        "end": end,
+        "name": f"charades_{row['id']}_{int(start * 10):06d}_{int(end * 10):06d}",
+        "remote": False,
+        "scene": rooms.get(row["scene"], "other"),
+    }
+
+
+def charades_candidates(manifest):
+    """The labelled Charades-Ego stretches of chores the model learns, in
+    clips of up to STRETCH seconds, the person filmed as the household; and
+    the ones it does not use, counted by chore."""
+    segments = p.read_rows(p.CHARADES_SEGMENTS, p.SEGMENT_COLUMNS)
+    if not segments:
+        return [], Counter()
+    rows = p.charades_rows()
+    if rows is None:
+        print("Charades-Ego: annotations not found (run 00_intake.py --charades-ego); its chore clips skipped")
+        return [], Counter()
+    classes, rooms = p.class_of(manifest), charades_rooms(manifest)
+    found, unused = [], Counter()
+    for segment in segments:
+        key = segment["chore_key"]
+        label = "other" if key == "other" else classes.get(key)
+        row = rows.get(segment["video_id"])
+        if label is None or row is None:
+            unused[key] += 1
+            continue
+        start, end = float(segment["start"]), float(segment["end"])
+        if end - start >= MIN_SECONDS:
+            found += [charades_clip(row, a, b, label, rooms)
+                      for a, b in stretches(start, end, math.ceil((end - start) / STRETCH))]
+    return found, unused
+
+
 def charades_other_candidates(manifest):
     """"other" clips from Charades-Ego's verified first-person videos: the
     stretches with nothing chore-like in them (charades_stretches), cut into
@@ -278,58 +403,31 @@ def charades_other_candidates(manifest):
     sources = [s for s in manifest.get("other_sources", []) if s["dataset"] == "charades_ego"]
     if not sources:
         return []
-    files = [p.CHARADES_EGO / name for name in p.CHARADES_EGO_CSVS]
-    if not all(f.exists() for f in files):
+    rows = p.charades_rows()
+    if rows is None:
         print("Charades-Ego: annotations not found (run 00_intake.py --charades-ego); its 'other' clips skipped")
         return []
-    rows = [r for f in files for r in read_csv(f) if r["egocentric"] == "Yes" and r["verified"] == "Yes"]
+    # A stretch someone labelled a chore is never "other" as well.
+    claimed = defaultdict(list)
+    for r in p.read_rows(p.CHARADES_SEGMENTS, p.SEGMENT_COLUMNS):
+        claimed[r["video_id"]].append((float(r["start"]), float(r["end"])))
     found = []
     for source in sources:
-        allowed, rooms = set(source["classes"]), source.get("scenes", {})
+        allowed, rooms = set(source["classes"]), charades_rooms(manifest)
         least, longest = float(source["min_seconds"]), float(source["clip_seconds"])
         picked = []
-        for row in sorted(rows, key=lambda r: r["id"]):
+        for row in sorted(rows.values(), key=lambda r: r["id"]):
             for start, end in charades_stretches(row, allowed, least):
                 while end - start >= least:
                     piece_end = min(end, start + longest)
-                    picked.append({
-                        "label": "other",
-                        "source": "charades_ego",
-                        "household": f"charades-{row['subject']}",
-                        "video": p.CHARADES_EGO_VIDEOS / f"{row['id']}.mp4",
-                        "video_id": row["id"],
-                        "start": start,
-                        "end": piece_end,
-                        "name": f"charades_{row['id']}_{int(start * 10):06d}",
-                        "remote": False,
-                        "scene": rooms.get(row["scene"], "other"),
-                    })
+                    if not any(a < piece_end and start < b for a, b in claimed[row["id"]]):
+                        picked.append(charades_clip(row, start, piece_end, "other", rooms))
                     start = piece_end
         found += spread(picked, int(source["clips"]))
     return found
 
 
-def download(url, out):
-    """One HomER video, streamed to disk. False when its link has expired."""
-    out.parent.mkdir(parents=True, exist_ok=True)
-    partial = out.with_suffix(".part")
-    try:
-        with urllib.request.urlopen(url, timeout=120) as response, open(partial, "wb") as f:
-            while True:
-                chunk = response.read(1 << 20)
-                if not chunk:
-                    break
-                f.write(chunk)
-    except urllib.error.HTTPError as e:
-        partial.unlink(missing_ok=True)
-        if e.code in (401, 403, 404):
-            return False
-        raise
-    partial.replace(out)
-    return True
-
-
-def own_candidates(keys):
+def own_candidates(classes):
     root = p.RAW / "own"
     if not root.exists():
         print("Own recordings: data/raw/own/ not found; skipped")
@@ -337,13 +435,14 @@ def own_candidates(keys):
     found, unknown = [], []
     for household in sorted(d for d in root.iterdir() if d.is_dir()):
         for folder in sorted(d for d in household.iterdir() if d.is_dir()):
-            if folder.name not in keys:
+            label = "other" if folder.name == "other" else classes.get(folder.name)
+            if label is None:
                 unknown.append(str(folder.relative_to(p.ML)))
                 continue
             for video in sorted(folder.iterdir()):
                 if video.suffix.lower() in VIDEO_SUFFIXES:
                     found.append({
-                        "label": folder.name,
+                        "label": label,
                         "source": "own",
                         "household": f"own-{household.name}",
                         "video": video,
@@ -421,7 +520,9 @@ def source_of(candidate, links):
 
 def cut(candidate, out, source):
     """Silent, 8 frames a second, 256 on the short side, upright. From a link,
-    FFmpeg reads only the seconds it needs."""
+    FFmpeg reads only the seconds it needs. Written beside its place and moved
+    there when whole, so stopping the script never leaves half a clip that the
+    next run would take for a finished one."""
     command = ["ffmpeg", "-v", "error", "-y"]
     if source.startswith("http"):
         command += ["-reconnect", "1", "-reconnect_on_network_error", "1", "-reconnect_delay_max", "20",
@@ -430,12 +531,18 @@ def cut(candidate, out, source):
         command += ["-ss", f"{candidate['start']:.3f}", "-to", f"{candidate['end']:.3f}"]
     elif candidate["source"] == "own":
         command += ["-t", f"{MAX_SECONDS}"]
-    scale = (f"fps={p.CLIP_FPS},"
+    crop = "crop={}:{}:{}:{},".format(*p.picture_of(candidate["video"])) if candidate["source"] == "charades_ego" else ""
+    scale = (f"{crop}fps={p.CLIP_FPS},"
              f"scale='if(gt(iw,ih),-2,{p.SHORT_SIDE})':'if(gt(iw,ih),{p.SHORT_SIDE},-2)'")
     command += ["-i", source, "-an", "-vf", scale,
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", str(out)]
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-f", "mp4"]
     out.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(command, check=True, capture_output=True)
+    half = out.with_suffix(".part")
+    try:
+        subprocess.run([*command, str(half)], check=True, capture_output=True)
+        half.replace(out)
+    finally:
+        half.unlink(missing_ok=True)
 
 
 def cut_with_retries(candidate, out, links):
@@ -449,11 +556,26 @@ def cut_with_retries(candidate, out, links):
             cut(candidate, out, source)
             return "cut"
         except subprocess.CalledProcessError:
-            out.unlink(missing_ok=True)
             if not source.startswith("http"):
                 break
             time.sleep(5 * (attempt + 1))
     return "failed"
+
+
+def already_cut(name, out):
+    """The same clip under another label, moved to this one with its saved
+    features; False when there is none."""
+    for path in p.CLIPS.glob(f"*/{name}.mp4"):
+        if path == out:
+            continue
+        out.parent.mkdir(parents=True, exist_ok=True)
+        path.replace(out)
+        old, new = p.FEATURES / path.parent.name / f"{name}.npz", p.FEATURES / out.parent.name / f"{name}.npz"
+        if old.exists():
+            new.parent.mkdir(parents=True, exist_ok=True)
+            old.replace(new)
+        return True
+    return False
 
 
 def row_for(c, out, dry_run=False):
@@ -479,17 +601,22 @@ def main():
     parser.add_argument("--list-videos", action="store_true", help="write data/epic_videos_needed.txt and stop")
     parser.add_argument("--max-per-chore", type=int, default=400, help="public clips kept per chore (default 400)")
     parser.add_argument("--jobs", type=int, default=6, help="clips cut at once (default 6)")
+    parser.add_argument("--offline", action="store_true",
+                        help="cut nothing from the web: go on with the clips and videos on disk, "
+                             "for when a dataset's server is slow (a later run fetches the rest)")
     args = parser.parse_args()
 
     manifest = p.load_manifest()
-    keys = p.class_keys(manifest)
+    keys, classes = p.class_keys(manifest), p.class_of(manifest)
     epic, ambiguous = epic_candidates(manifest)
-    homer, unused = homer_candidates(set(keys))
-    own, unknown = own_candidates(set(keys))
+    homer, unused = homer_candidates(classes)
+    charades, unused_charades = charades_candidates(manifest)
+    own, unknown = own_candidates(classes)
     public = spread([c for c in epic if c["label"] in keys], args.max_per_chore)
-    public += spread(homer_other_candidates(manifest), args.max_per_chore)
-    public += spread(charades_other_candidates(manifest), args.max_per_chore)
-    chosen = public + homer + own
+    public += homer + charades
+    public += homer_other_candidates(manifest)
+    public += charades_other_candidates(manifest)
+    chosen = public + own
 
     if args.list_videos:
         needed = sorted({c["video_id"] for c in public if c["source"] == "epic_kitchens_100"})
@@ -501,49 +628,18 @@ def main():
     if not args.dry_run:
         p.need_ffmpeg()
     links = p.homer_videos() if not args.dry_run and p.HOMER_VIDEOS.exists() else {}
-    expired = False
     results = [None] * len(chosen)
     missing, failed, to_fetch = Counter(), Counter(), Counter()
-    pooled = []
-    # HomER's labelled clips come grouped by video, so each video is fetched
-    # once and deleted as soon as its last segment is cut.
-    labelled = lambda c: c["source"] == "homer_v2" and not c.get("remote")
-    homer_left = Counter(c["video_id"] for c in chosen if labelled(c)
-                         and not (p.CLIPS / c["label"] / f"{c['name']}.mp4").exists())
+    pooled, moved = [], 0
     for i, c in enumerate(chosen):
         out = p.CLIPS / c["label"] / f"{c['name']}.mp4"
+        if not out.exists() and not args.dry_run and c["source"] != "own" and already_cut(c["name"], out):
+            moved += 1
         if out.exists():
             results[i] = row_for(c, out, args.dry_run)
             continue
-        if labelled(c):
-            if args.dry_run or expired:
-                missing[c["source"]] += 1
-                continue
-            if not c["video"].exists():
-                link = links.get(c["video_id"])
-                if link is None:
-                    print(f"HomER video {c['video_id']} is not in data/homer_v2/videos.json; run 00_intake.py")
-                    missing[c["source"]] += 1
-                    continue
-                print(f"  downloading HomER video {c['video_id']} ({link.get('size_mb', '?')} MB)")
-                if not download(link["download_url"], c["video"]):
-                    print("A HomER link has expired. Run 00_intake.py to refresh them, then this again.")
-                    expired = True
-                    missing[c["source"]] += 1
-                    continue
-            try:
-                cut(c, out, str(c["video"]))
-                results[i] = row_for(c, out)
-            except subprocess.CalledProcessError:
-                failed[c["source"]] += 1
-                out.unlink(missing_ok=True)
-            finally:
-                homer_left[c["video_id"]] -= 1
-                if homer_left[c["video_id"]] <= 0:
-                    c["video"].unlink(missing_ok=True)
-            continue
         local = c["video"] is not None and c["video"].exists()
-        if not local and not c.get("remote"):
+        if not local and (args.offline or not c.get("remote")):
             missing[c["source"]] += 1
             continue
         if args.dry_run:
@@ -554,6 +650,8 @@ def main():
             continue
         pooled.append((i, c, out))
 
+    if moved:
+        print(f"{moved} clips already cut under another label, moved.")
     if pooled:
         print(f"Cutting {len(pooled)} clips, {args.jobs} at a time"
               f" ({sum(1 for _, c, _ in pooled if c['video'] is None or not c['video'].exists())} read from the web)...")
@@ -589,9 +687,11 @@ def main():
             homes[c["label"]].add(c["household"])
         print("\nEPIC clips for chores a parent checks now (manual), not cut: "
               + ", ".join(f"{k} {n} from {len(homes[k])} homes" for k, n in sorted(Counter(c["label"] for c in manual).items())))
+    for name, left in (("HomER", unused), ("Charades-Ego", unused_charades)):
+        if left:
+            print(f"\n{name} segments for chores the model does not check (manual), not cut: "
+                  + ", ".join(f"{k} {v}" for k, v in sorted(left.items())))
     if unused:
-        print("\nHomER segments for chores the model does not check (manual), not cut: "
-              + ", ".join(f"{k} {v}" for k, v in sorted(unused.items())))
         print("Switch a chore to lstm in the manifest once it has enough of them.")
 
 
@@ -620,7 +720,8 @@ def report(keys, rows, chosen, missing, failed, to_fetch, ambiguous, unknown, dr
     if to_fetch:
         print("\nTo cut from the web: " + ", ".join(f"{k} {v}" for k, v in to_fetch.items()))
     if missing:
-        print("\nVideos not on disk or online, so not cut: " + ", ".join(f"{k} {v}" for k, v in missing.items()))
+        print("\nClips whose video is not on disk or could not be reached, so not cut: "
+              + ", ".join(f"{k} {v}" for k, v in missing.items()))
     if failed:
         print("FFmpeg could not cut: " + ", ".join(f"{k} {v}" for k, v in failed.items())
               + ". Run again to retry them; for HomER, run 00_intake.py first if its links have expired.")

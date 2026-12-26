@@ -4,7 +4,7 @@
 
 For each clip in data/clips.csv: decode it at 4 frames a second (what the phone
 gives the model), prepare each frame exactly as the phone does (pipeline.prepare:
-the centre square, nearest-sampled to the model config's input_size, -1..1),
+the centre square, averaged down to the model config's input_size, -1..1),
 and save data/features/<label>/<clip>.npz with
 
     pooled  (frames, 1280)  MobileNetV2's pooled features, ImageNet weights
@@ -14,8 +14,9 @@ Stage 1 (05) trains the projection, LSTM and heads on these, so the CNN runs
 once per frame for the whole dataset instead of once per epoch.
 
 A clip already done is skipped, so the script can be stopped and run again.
-Re-run it after changing input_size: the features are only valid for one size,
-so the size is stored with them and a mismatch is redone.
+Re-run it after changing input_size: the features are only valid for one size
+and one way of preparing a picture (pipeline.PREPARED), so both are stored with
+them and a mismatch is redone.
 """
 import argparse
 import time
@@ -41,7 +42,7 @@ def main():
         out = p.feature_path(clip)
         if out.exists():
             with np.load(out) as saved:
-                if int(saved["size"]) == size:
+                if int(saved["size"]) == size and "prepared" in saved and int(saved["prepared"]) == p.PREPARED:
                     skipped += 1
                     continue
         try:
@@ -56,7 +57,8 @@ def main():
         prepared = np.stack([p.prepare(f, size) for f in frames])
         pooled = cnn.predict(prepared, batch_size=args.batch, verbose=0)
         out.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(out, pooled=pooled.astype(np.float16), energy=p.energies(prepared), size=size, fps=p.FPS)
+        np.savez_compressed(out, pooled=pooled.astype(np.float16), energy=p.energies(prepared), size=size, fps=p.FPS,
+                            prepared=p.PREPARED)
         done += 1
         if done % 50 == 0:
             rate = done / (time.time() - started)

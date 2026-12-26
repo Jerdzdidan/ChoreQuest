@@ -37,8 +37,8 @@ surprise, and it is better found in week one than week eight. Its files go to
 artifacts/dummy/ and are never installed.
 
 The real run writes artifacts/backbone.tflite, temporal.tflite and
-model_card.json (classes, scenes, sizes, where each head sits in the output,
-the temperature, the version). --install copies the three into
+model_card.json (classes, the chores that share one, scenes, sizes, where each
+head sits in the output, the temperature, the version). --install copies the three into
 mobile/assets/models/, where the app looks for them (LS-5).
 
 --reference <clip> also runs one clip (a path under data/clips/) through the two
@@ -55,30 +55,17 @@ import datetime
 import io
 import json
 import shutil
-import tempfile
 
 import numpy as np
 
 import pipeline as p
 
 
-def converter_for(model, shape, tf):
-    """A converter from the model exported as a SavedModel with one fixed input
-    shape. With Keras 3 (TensorFlow 2.16 on), converting a tf.function of the
-    model leaves its weights as variables the TFLite interpreter cannot read
-    (READ_VARIABLE fails), and converting the Keras model directly cannot lower
-    the LSTM; exporting first freezes the weights and handles both."""
-    folder = tempfile.mkdtemp(prefix="chorequest-export-")
-    model.export(folder, format="tf_saved_model", verbose=False,
-                 input_signature=[tf.TensorSpec(shape, tf.float32)])
-    return tf.lite.TFLiteConverter.from_saved_model(folder), folder
-
-
 def convert_backbone(backbone, size, representative, check_frames, min_cosine, max_float_layers, tf):
     """The backbone at int8, with as few float layers as it takes to keep the
     mean cosine to the full model at min_cosine: (content, cosine, the float
     layers' tensor names)."""
-    converter, folder = converter_for(backbone, [1, size, size, 3], tf)
+    converter, folder = p.converter_for(backbone, [1, size, size, 3], tf)
     converter.optimizations = [tf.lite.Optimize.DEFAULT]
     converter.representative_dataset = lambda: ([frame[None].astype(np.float32)] for frame in representative)
     converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
@@ -116,7 +103,7 @@ def convert_backbone(backbone, size, representative, check_frames, min_cosine, m
 
 
 def convert_temporal(temporal, tf):
-    converter, folder = converter_for(temporal, [1, p.WINDOW, p.EMBED + 1], tf)
+    converter, folder = p.converter_for(temporal, [1, p.WINDOW, p.EMBED + 1], tf)
     converter.optimizations = [tf.lite.Optimize.DEFAULT]
     converter.target_spec.supported_types = [tf.float16]
     try:
@@ -178,7 +165,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dummy", action="store_true", help="an untrained model and random frames")
     parser.add_argument("--install", action="store_true", help="copy the files into mobile/assets/models/")
-    parser.add_argument("--per-class", type=int, default=200)
+    parser.add_argument("--per-class", type=int, default=60, help="training frames of each class the int8 ranges are taken from")
     parser.add_argument("--check-clips", type=int, default=60, help="validation clips compared end to end")
     parser.add_argument("--min-cosine", type=float, default=0.98)
     parser.add_argument("--max-float-layers", type=int, default=10,
@@ -281,6 +268,8 @@ def main():
         "embedding": p.EMBED,
         "classes": keys,
         "other_class": len(keys) - 1,
+        # The chores that share another's class: the phone looks theirs up here.
+        "watched_as": {key: learned_from for key, learned_from in p.class_of(manifest).items() if key != learned_from},
         "scenes": scenes,
         "outputs": layout,
         "temperature": temperature,
@@ -330,7 +319,7 @@ def write_reference(clip, size, backbone, temporal, layout, out_dir):
     p.write_json(out_dir / "reference.json", {
         "clip": clip.name, "frames": len(prepared), "size": size, "tolerance": 0.02,
         "signals": [{"at": at, "chore": [round(float(x), 6) for x in probabilities], "activity": round(activity, 6)}
-                    for at, probabilities, activity in signals],
+                    for at, probabilities, activity, _ in signals],
     })
     print(f"Wrote reference_frames.bin and reference.json: {len(prepared)} frames, {len(signals)} signals.")
     return ["reference_frames.bin", "reference.json"]

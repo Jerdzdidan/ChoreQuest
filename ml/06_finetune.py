@@ -153,9 +153,16 @@ def augment(frames, size, tf):
 
 
 def plain(frames, size, tf):
-    """As the phone: nearest-sampled to size, -1..1."""
-    frames = tf.image.resize(tf.cast(frames, tf.float32), (size, size), method="nearest")
-    return frames / 127.5 - 1.0
+    """As the phone (pipeline.prepare): each pixel the mean of the ones it
+    stands for, -1..1."""
+    starts = (np.arange(size) * CACHE_SIDE) // size
+    ends = np.maximum(np.append(starts[1:], CACHE_SIDE), starts + 1)
+    frames = tf.cast(frames, tf.float32)
+    for axis in (1, 2):
+        sums = tf.concat([tf.zeros_like(tf.gather(frames, [0], axis=axis)), tf.cumsum(frames, axis=axis)], axis=axis)
+        frames = tf.gather(sums, ends, axis=axis) - tf.gather(sums, starts, axis=axis)
+    counts = (ends - starts).astype(np.float32)
+    return frames / (counts[:, None, None] * counts[None, :, None]) / 127.5 - 1.0
 
 
 # ---------------------------------------------------------------- data

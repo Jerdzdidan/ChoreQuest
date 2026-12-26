@@ -1,6 +1,6 @@
 """M9: every Chapter 4 table, from the saved models and splits, in one command.
 
-    python ml/09_evaluate.py [--within 60] [--submissions export.tsv]
+    python ml/09_evaluate.py [--within 60] [--watch-rule 0.60] [--submissions export.tsv]
 
 Runs the two TFLite files the phone ships (artifacts/backbone.tflite and
 temporal.tflite, from 08) over the held-out households (the test split), the
@@ -16,6 +16,26 @@ is the test set from before Charades-Ego was added)
     calibration_bins.csv        confidence against accuracy, for the
                                 reliability diagram
 
+Does the phone recognise each chore it watches for? (every test window)
+    detection_per_chore.csv     per chore in the catalogue, not per class. The
+                                phone never has to pick one chore out of all of
+                                them: the child was given one, and it asks
+                                whether this is it. So first, by its rule and
+                                thresholds in the model config (assigned_odds,
+                                min_probability, min_activity, min_movement,
+                                also_counts): phone_finds, how many of the
+                                chore's own windows it takes for the chore;
+                                phone_mistakes, how many of everything else, half
+                                of that nothing at all and half some other chore
+                                (pipeline.even_odds); and phone_margin, the first
+                                less the second. A phone that always says yes, or
+                                guesses, has a margin of 0, one that is never
+                                wrong 1. (An F1 of this question would flatter:
+                                always saying yes gets 0.67.) Then the harder
+                                question: precision, recall and F1 when the
+                                chore, with those that count as it, has to be
+                                the model's top guess of all
+
 Does it know the room? (the windows whose clip has a room: pipeline.clip_scene)
     scene_accuracy.csv          per room: windows and how many the scene head
                                 put in it; then all of them, and kitchen or
@@ -27,11 +47,25 @@ public ones only if you have none yet, and the file says so)
     done_timing.csv             per chore, at the thresholds the server serves
                                 now (backend/resources/model_config.json): how
                                 often Done appears during idle or play, how
+                                often while a different chore is done, how
                                 often it fails to appear in real work (not
                                 within --within seconds of the chore's
                                 minimum), median seconds until Done; work
                                 sessions shorter than the minimum, which no
-                                detector could finish, are counted apart
+                                detector could finish, are counted apart. A
+                                chore that shares another's class (watched_as)
+                                is measured on that class's sessions
+
+Which chores is it good enough for? (only with --watch-rule. QA of 16 December:
+the phone watches only the chores that are sure to be detected. That was read as
+an F1 of at least 0.60 for the model's top guess, out of six classes. Out of
+twenty-three, and for a phone that was told which chore to look for, the same
+bar is put to phone_margin in detection_per_chore.csv: 0.60 means it finds at
+least six in ten of the chore's moments, and more for every mistake it makes)
+    model_config.json           every chore that falls under it gets
+                                watched: false, so a parent checks it, with
+                                the numbers in _why_not_watched; one that has
+                                reached it loses the switch
 
 Do parents agree? (only with --submissions: the 30 tester families' sessions,
 exported from the server's database)
@@ -122,6 +156,36 @@ def recognition(truth, probabilities, keys, domains, sources=None):
     return summary
 
 
+DETECTION = ["class", "also_counts", "phone_finds", "phone_mistakes", "phone_margin", "top_guess_precision",
+             "top_guess_recall", "top_guess_f1", "windows", "homes"]
+
+
+def detection(truth, windows, homes, keys, classes, config):
+    """What the phone makes of each window, chore by chore: {chore: {column of
+    DETECTION: value}}. windows: them all as if one session's signals
+    (pipeline.session_arrays)."""
+    out = {}
+    for key, learned_from in classes.items():
+        t = p.thresholds_for(config, key, None)
+        target = p.counted(keys, classes, key, t["also_counts"])
+        mine, elsewhere = truth == target[0], ~np.isin(truth, target)
+        says = p.counting(windows, target, t)
+        weights = p.even_odds(truth, target, len(keys) - 1)
+        half = float(weights[mine].sum())
+        finds = float(weights[mine & says].sum()) / half if half else 0.0
+        mistakes = float(weights[elsewhere & says].sum()) / (1 - half) if half < 1 else 0.0
+
+        top = p.leading(windows[1], target)
+        right, wrong = int((top & mine).sum()), int((top & elsewhere).sum())
+        precision = right / (right + wrong) if right + wrong else 0.0
+        recall = right / int(mine.sum()) if mine.any() else 0.0
+        row = (learned_from, " ".join(t["also_counts"]), finds, mistakes, finds - mistakes, precision, recall,
+               2 * precision * recall / (precision + recall) if right else 0.0, int(mine.sum()), len(set(homes[mine])))
+        out[key] = {name: round(value, 4) if isinstance(value, float) else value for name, value in zip(DETECTION, row)}
+    write_csv("detection_per_chore.csv", ["chore", *DETECTION], [(key, *row.values()) for key, row in out.items()])
+    return out
+
+
 def scene_accuracy(truth, guess, scenes):
     """The scene head on the windows whose clip has a room (truth >= 0)."""
     known = truth >= 0
@@ -142,7 +206,7 @@ def scene_accuracy(truth, guess, scenes):
     return rows
 
 
-def done_timing(test, parts, temporal, keys, chores, config, within):
+def done_timing(test, parts, temporal, keys, classes, chores, config, within):
     own = [c for c in test if c["domain"] == "own"]
     clips, note = (own, "own clips") if own else (test, "public clips: no own clips in the test split yet")
 
@@ -151,33 +215,61 @@ def done_timing(test, parts, temporal, keys, chores, config, within):
                 for s in group]
 
     idle = [s for s in arrays(p.sessions(clips, "other", IDLE_SESSION)) if len(s[0])]
+    working = {k: [s for s in arrays(p.sessions(clips, k, 120)) if len(s[0])] for k in keys[:-1]}
     rows = []
-    for target, key in enumerate(keys[:-1]):
+    for key, learned_from in classes.items():
         t = p.thresholds_for(config, key, chores[key].get("min_active_seconds"))
-        grouped = p.sessions(clips, key, t["min_seconds"] + within + 30)
+        target = p.counted(keys, classes, key, t["also_counts"])
+        grouped = p.sessions(clips, learned_from, t["min_seconds"] + within + 30)
         long_enough = p.reachable(grouped, t["min_seconds"])
         work = [s for s in arrays(long_enough) if len(s[0])]
+        elsewhere = [s for i, k in enumerate(keys[:-1]) if i not in target for s in working[k]]
 
-        def done(session):
-            times, probabilities, activity = session
-            return p.fast_done_time(times, probabilities[:, target], activity, t["min_probability"],
-                                    t["min_activity"], t["min_seconds"], t["gap_seconds"],
-                                    p.leading(probabilities, target, t["chore_must_lead"]))
-
+        done = lambda session: p.done_at(session, target, t)
         false = sum(done(s) is not None for s in idle)
+        wrong = sum(done(s) is not None for s in elsewhere)
         times = [done(s) for s in work]
         missed = sum(1 for x in times if x is None or x > t["min_seconds"] + within)
         finished = [x for x in times if x is not None]
-        rows.append((key, t["min_probability"], t["min_activity"], t["min_seconds"], t["chore_must_lead"], len(idle),
-                     round(100 * false / len(idle), 1) if idle else "", len(work),
+        rows.append((key, learned_from, " ".join(t["also_counts"]), t["min_probability"], t["min_activity"],
+                     t["min_seconds"], t["chore_must_lead"], len(idle),
+                     round(100 * false / len(idle), 1) if idle else "", len(elsewhere),
+                     round(100 * wrong / len(elsewhere), 1) if elsewhere else "", len(work),
                      len(grouped) - len(long_enough),
                      round(100 * missed / len(work), 1) if work else "",
                      round(float(np.median(finished)), 1) if finished else ""))
-    write_csv("done_timing.csv", ["chore", "min_probability", "min_activity", "min_seconds", "chore_must_lead",
-                                  "idle_sessions",
-                                  "idle_false_trigger_pct", "work_sessions", "work_sessions_too_short",
+    write_csv("done_timing.csv", ["chore", "class", "also_counts", "min_probability", "min_activity", "min_seconds",
+                                  "chore_must_lead", "idle_sessions", "idle_false_trigger_pct",
+                                  "other_chore_sessions", "other_chore_trigger_pct",
+                                  "work_sessions", "work_sessions_too_short",
                                   "work_miss_pct", "median_seconds_to_done"], rows)
     return note
+
+
+def apply_watch_rule(least, version, detected, config):
+    """Hands every chore whose margin on the test homes is under `least`
+    (detected: from detection) to parents, and takes back those that reached
+    it. The config's version changes, so phones take it up."""
+    entries, off = dict(config.get("chores") or {}), []
+    for key, row in detected.items():
+        entry = {k: v for k, v in (entries.get(key) or {}).items() if k not in ("watched", "_why_not_watched")}
+        if row["phone_margin"] < least:
+            off.append(key)
+            on = f" (watching it as {row['class']})" if row["class"] != key else ""
+            entry["watched"] = False
+            entry["_why_not_watched"] = (
+                f"In the test homes the phone{on} finds {row['phone_finds']:.0%} of this chore's moments and takes "
+                f"{row['phone_mistakes']:.0%} of all others for it, a margin of {row['phone_margin']:.2f}, under {least:.2f} "
+                f"({row['windows']} windows from {row['homes']} homes; ml/artifacts/chapter4/detection_per_chore.csv). "
+                f"A parent checks it until more clips lift it.")
+        if entry:
+            entries[key] = entry
+        else:
+            entries.pop(key, None)
+    config["chores"] = entries
+    config["version"] = f"{version}-watched"
+    p.write_json(p.MODEL_CONFIG, config)
+    return off
 
 
 def parent_agreement(path, config):
@@ -221,6 +313,8 @@ def parent_agreement(path, config):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--within", type=float, default=60.0)
+    parser.add_argument("--watch-rule", type=float,
+                        help="the least phone_margin a chore needs in the test homes for the phone to watch it")
     parser.add_argument("--submissions", help="the server export described above (tab- or comma-separated)")
     parser.add_argument("--models", default=str(p.ARTIFACTS), help="folder with the two .tflite files and model_card.json")
     args = parser.parse_args()
@@ -234,7 +328,7 @@ def main():
     with open(folder / "model_card.json", encoding="utf-8") as f:
         card = json.load(f)
     manifest, config = p.load_manifest(), p.load_config()
-    keys, chores = p.class_keys(manifest), p.chore_by_key(manifest)
+    keys, classes, chores = p.class_keys(manifest), p.class_of(manifest), p.chore_by_key(manifest)
     if card["classes"] != keys:
         p.fail("the model's classes differ from the manifest's; convert again (08) after changing the manifest")
     backbone = p.Lite((folder / "backbone.tflite").read_bytes())
@@ -250,7 +344,8 @@ def main():
 
     p.need_ffmpeg()
     test = p.clips_in("test")
-    parts, truth, probabilities, domains, sources, rooms, room_guess = {}, [], [], [], [], [], []
+    parts, truth, probabilities, activity, movement = {}, [], [], [], []
+    domains, sources, homes, rooms, room_guess = [], [], [], [], []
     earlier = p.earlier_clips(test)
     for clip in test:
         frames = p.clip_frames(clip, card["input_size"])
@@ -262,20 +357,27 @@ def main():
         (embeddings, energy), history = p.with_history(
             parts[clip["clip"]], [parts[e["clip"]] for e in earlier[clip["clip"]] if e["clip"] in parts])
         ends = p.labelled_ends(len(embeddings), history)
-        out = lite_temporal(np.stack([p.window_at(embeddings, energy, e) for e in ends]))
+        windows = np.stack([p.window_at(embeddings, energy, e) for e in ends])
+        out = lite_temporal(windows)
         probabilities.append(out[:, lo:hi])
+        activity.append(out[:, activity_at])
+        movement.append(windows[:, :, -1].mean(axis=1))
         truth += [keys.index(clip["label"])] * len(ends)
         domains += [clip["domain"]] * len(ends)
         sources += [clip["source"]] * len(ends)
+        homes += [clip["household"]] * len(ends)
         room = p.clip_scene(clip, manifest)
         rooms += [scenes.index(room) if room in scenes else -1] * len(ends)
         room_guess.append(out[:, scene_lo:scene_hi].argmax(axis=1))
     if not probabilities:
         p.fail("no test clips could be read")
 
-    summary = recognition(np.array(truth), np.concatenate(probabilities), keys, np.array(domains), np.array(sources))
+    truth, probabilities = np.array(truth), np.concatenate(probabilities)
+    summary = recognition(truth, probabilities, keys, np.array(domains), np.array(sources))
+    windows = np.arange(len(truth)), probabilities, np.concatenate(activity), np.concatenate(movement)
+    detected = detection(truth, windows, np.array(homes), keys, classes, config)
     rooms_table = scene_accuracy(np.array(rooms), np.concatenate(room_guess), scenes)
-    note = done_timing(test, parts, temporal, keys, chores, config, args.within)
+    note = done_timing(test, parts, temporal, keys, classes, chores, config, args.within)
     print(f"Model {card['version']} on {len(parts)} held-out clips.")
     for subset, windows, accuracy, macro, ece in summary:
         print(f"  {subset:20} {windows:6} windows  top-1 {accuracy:.4f}  macro-F1 {macro:.4f}  ECE {ece:.4f}")
@@ -283,6 +385,10 @@ def main():
         if room in ("all", "kitchen_or_not"):
             print(f"  scene head, {room:14} {windows:6} windows  accuracy {accuracy:.4f}")
     print(f"  Done timing from {note}.")
+    if args.watch_rule is not None:
+        off = apply_watch_rule(args.watch_rule, card["version"], detected, config)
+        print(f"  {len(classes) - len(off)} of {len(classes)} movement-checked chores reach {args.watch_rule:.2f}; "
+              f"handed to parents: {', '.join(off) or 'none'}")
     if args.submissions:
         print(f"  Parent agreement over {parent_agreement(args.submissions, config)} decided sessions.")
     print(f"Wrote the tables to {p.CHAPTER4.relative_to(p.ML)}/.")

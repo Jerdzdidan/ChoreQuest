@@ -28,16 +28,19 @@ import pipeline as p
 FPS = 5
 SIZE = 172
 
-# The Kinetics labels nearest each chore, for MoViNet only.
+# The Kinetics labels nearest each chore the model learns, for MoViNet only.
 KINETICS = {
     "wash_the_dishes": ["washing dishes"],
     "set_the_table": ["setting table"],
-    "sweep_the_floor": ["sweeping floor"],
-    "mop_the_floor": ["mopping floor"],
+    "sweep_the_floor": ["sweeping floor", "mopping floor"],
+    "vacuum_the_floor": ["vacuuming floor"],
     "wipe_the_window": ["cleaning windows"],
     "make_the_bed": ["making bed"],
     "fold_the_clothes": ["folding clothes"],
+    "load_the_washing_machine": ["doing laundry"],
+    "clean_your_shoes": ["cleaning shoes", "shining shoes"],
     "water_the_plants": ["watering plants"],
+    "read_a_book": ["reading book", "writing"],
 }
 
 
@@ -53,7 +56,7 @@ def main():
     p.need_ffmpeg()
     evaluate = importlib.import_module("09_evaluate")
     manifest, config = p.load_manifest(), p.load_config()
-    keys, chores = p.class_keys(manifest), p.chore_by_key(manifest)
+    keys, classes, chores = p.class_keys(manifest), p.class_of(manifest), p.chore_by_key(manifest)
     with open(args.labels, encoding="utf-8") as f:
         kinetics = [line.strip() for line in f if line.strip()]
     index = {label: i for i, label in enumerate(kinetics)}
@@ -85,7 +88,7 @@ def main():
             logits = outputs.pop("logits")[0]
             states = outputs
             if (i + 1) % FPS == 0:
-                out.append((i / FPS, chore_probabilities(logits), 1.0))
+                out.append((i / FPS, chore_probabilities(logits), 1.0, 1.0))  # MoViNet judges no activity or movement
         return out
 
     test = p.clips_in("test")
@@ -107,17 +110,14 @@ def main():
     own = [c for c in test if c["domain"] == "own" and c["clip"] in signals] or [c for c in test if c["clip"] in signals]
     rows = []
     idle = [p.session_arrays([s for c in group for s in signals[c["clip"]]]) for group in p.sessions(own, "other", 600)]
-    for target, key in enumerate(keys[:-1]):
+    for key in keys[:-1]:
         t = p.thresholds_for(config, key, chores[key].get("min_active_seconds"))
+        target = p.counted(keys, classes, key, t["also_counts"])
         work = [p.session_arrays([s for c in group for s in signals[c["clip"]]])
                 for group in p.sessions(own, key, t["min_seconds"] + args.within + 30)]
 
         def done(session):
-            times, probs, activity = session
-            if not len(times):
-                return None
-            return p.fast_done_time(times, probs[:, target], activity, t["min_probability"], 0.0,
-                                    t["min_seconds"], t["gap_seconds"], p.leading(probs, target, t["chore_must_lead"]))
+            return p.done_at(session, target, t) if len(session[0]) else None
 
         false = sum(done(s) is not None for s in idle)
         times = [done(s) for s in work]

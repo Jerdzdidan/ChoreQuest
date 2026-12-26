@@ -1,34 +1,256 @@
 {
-  "_about": "The movement model's thresholds (BE-6), served at GET /api/model-config and read by every phone at app open. ml/07_calibrate.py (M7) rewrites this file after calibration; until then these are starting points. Change a number here and the Done gate changes on the next app open, with no new APK. Two switches decide which moments count, in defaults or per chore: chore_must_lead (true: the chore must be the model's top guess, ahead of every other chore and of 'other'; it only matters below a min_probability of 0.5) and, per chore only, rooms (a list such as [\"kitchen\"]: the model's room guess must be one of them; off when absent). One more switch, per chore only: auto_approve (true: a session of that chore the model watched, with every evidence figure measured and at or over evidence_bands and nothing in doubt, is approved at once without waiting for a parent, who can still undo it; off when absent, and turned on for a chore only after it has passed its check on a real phone). And one more, per chore only: watched (false: the phone does not watch the chore and a parent checks it from the photos, while the model and the catalogue still know it; on when absent; turned off for a chore the model detects too poorly to rely on, with _why_not_watched saying so). Bump version whenever anything changes.",
-  "version": "calibrated-20261209-0045-watched",
+  "_about": "The movement model's thresholds (BE-6), served at GET /api/model-config and read by every phone at app open. ml/07_calibrate.py (M7) rewrites this file after calibration; until then these are starting points. Change a number here and the Done gate changes on the next app open, with no new APK. A moment counts towards Done when the chore's probability is at least min_probability, the task-like movement at least min_activity, and the movement of the picture itself at least min_movement (a little more than a still camera's own noise, so a phone left lying by the sink earns nothing; a test build's live view shows what a phone lying still gives; none when absent). assigned_odds: the phone knows which chore the child was given, so the chore's odds are those the model gives times this number before the Done gate and the parent's evidence see them (about 25, since the model learned each chore from one window in twenty-six; 1, or absent, leaves them as the model gives them). Two switches decide further which moments count, in defaults or per chore: chore_must_lead (true: the chore must also be the model's top guess, ahead of every other chore and of 'other'; off, since the child was told which chore to do) and, per chore only, rooms (a list such as [\"kitchen\"]: the model's room guess must be one of them; off when absent). One more switch, per chore only: auto_approve (true: a session of that chore the model watched, with every evidence figure measured and at or over evidence_bands and nothing in doubt, is approved at once without waiting for a parent, who can still undo it; off when absent, and turned on for a chore only after it has passed its check on a real phone). And one more, per chore only: watched (false: the phone does not watch the chore and a parent checks it from the photos, while the model and the catalogue still know it; on when absent; turned off for a chore the model detects too poorly to rely on, with _why_not_watched saying so). And one more, per chore only: also_counts (a list of chore keys: what the model says for these is added to what it says for the chore, because a child does them along the way or because they look the same from the child's head, such as drying while washing the dishes; none when absent). Bump version whenever anything changes.",
+  "version": "calibrated-20261226-2038-watched",
   "model": {
     "backbone": "backbone.tflite",
     "temporal": "temporal.tflite",
     "input_size": 192,
     "frames_per_second": 4,
     "window": 16,
-    "other_class": 5,
-    "temperature": 0.92
+    "other_class": 22,
+    "temperature": 0.91
   },
   "defaults": {
-    "min_probability": 0.6,
-    "min_activity": 0.3,
+    "min_probability": 0.65,
+    "min_activity": 0.1,
     "min_seconds": 30,
     "gap_seconds": 8,
-    "chore_must_lead": true
+    "chore_must_lead": false,
+    "min_movement": 0.006,
+    "assigned_odds": 23.0
   },
   "chores": {
-    "wash_the_dishes": {
-      "min_probability": 0.65,
-      "min_activity": 0.8
-    },
     "put_away_the_groceries": {
-      "watched": false,
-      "_why_not_watched": "QA 16 December: test F1 0.31, under 0.60 (ml/artifacts/chapter4/recognition_per_chore.csv). It found 1 in 5 groceries windows, and the Done replay missed its one work session. A parent checks it until more clips lift it; then delete this entry."
+      "min_probability": 0.7,
+      "min_activity": 0.1
     },
     "throw_rubbish_in_the_bin": {
+      "min_probability": 0.8,
+      "min_activity": 0.4,
       "watched": false,
-      "_why_not_watched": "QA 16 December: test F1 0.38, under 0.60 (ml/artifacts/chapter4/recognition_per_chore.csv). Only 31% of the moments it called rubbish were rubbish; 107 table-wiping windows were taken for it. A parent checks it until more clips lift it; then delete this entry."
+      "_why_not_watched": "In the test homes the phone finds 52% of this chore's moments and takes 4% of all others for it, a margin of 0.48, under 0.60 (244 windows from 5 homes; ml/artifacts/chapter4/detection_per_chore.csv). A parent checks it until more clips lift it."
+    },
+    "wash_the_dishes": {
+      "also_counts": [
+        "clean_the_sink"
+      ],
+      "min_probability": 0.45,
+      "min_activity": 0.1
+    },
+    "wash_your_lunch_box": {
+      "also_counts": [
+        "clean_the_sink"
+      ],
+      "min_probability": 0.5,
+      "min_activity": 0.3
+    },
+    "clean_the_sink": {
+      "also_counts": [
+        "wash_the_dishes"
+      ],
+      "min_probability": 0.55,
+      "min_activity": 0.1
+    },
+    "dry_the_dishes": {
+      "also_counts": [
+        "wash_the_dishes"
+      ],
+      "min_probability": 0.6,
+      "min_activity": 0.1
+    },
+    "wash_the_rice": {
+      "also_counts": [
+        "wash_the_dishes"
+      ],
+      "min_probability": 0.8,
+      "min_activity": 0.2
+    },
+    "wash_the_vegetables": {
+      "also_counts": [
+        "wash_the_dishes"
+      ],
+      "min_probability": 0.8,
+      "min_activity": 0.2
+    },
+    "water_the_plants": {
+      "also_counts": [
+        "tend_the_plants"
+      ],
+      "min_probability": 0.8,
+      "min_activity": 0.1
+    },
+    "tend_the_plants": {
+      "also_counts": [
+        "water_the_plants"
+      ],
+      "min_probability": 0.75,
+      "min_activity": 0.1
+    },
+    "plant_a_seedling": {
+      "also_counts": [
+        "water_the_plants"
+      ],
+      "min_probability": 0.75,
+      "min_activity": 0.1
+    },
+    "sweep_the_floor": {
+      "also_counts": [
+        "vacuum_the_floor"
+      ],
+      "min_probability": 0.8,
+      "min_activity": 0.2
+    },
+    "mop_the_floor": {
+      "also_counts": [
+        "vacuum_the_floor"
+      ],
+      "min_probability": 0.75,
+      "min_activity": 0.1
+    },
+    "fold_the_clothes": {
+      "also_counts": [
+        "make_the_bed"
+      ],
+      "min_probability": 0.8,
+      "min_activity": 0.1
+    },
+    "sort_the_laundry": {
+      "also_counts": [
+        "make_the_bed"
+      ],
+      "min_probability": 0.85,
+      "min_activity": 0.2
+    },
+    "fold_the_towels": {
+      "also_counts": [
+        "make_the_bed"
+      ],
+      "min_probability": 0.85,
+      "min_activity": 0.2
+    },
+    "match_the_socks": {
+      "also_counts": [
+        "make_the_bed"
+      ],
+      "min_probability": 0.85,
+      "min_activity": 0.2
+    },
+    "tidy_your_things": {
+      "also_counts": [
+        "put_away_the_groceries"
+      ],
+      "min_probability": 0.85,
+      "min_activity": 0.1
+    },
+    "put_away_your_toys": {
+      "also_counts": [
+        "put_away_the_groceries"
+      ],
+      "min_probability": 0.85,
+      "min_activity": 0.1
+    },
+    "tidy_your_desk": {
+      "also_counts": [
+        "put_away_the_groceries"
+      ],
+      "min_probability": 0.85,
+      "min_activity": 0.1
+    },
+    "tidy_a_shelf": {
+      "also_counts": [
+        "put_away_the_groceries"
+      ],
+      "min_probability": 0.8,
+      "min_activity": 0.1
+    },
+    "pack_your_school_bag": {
+      "also_counts": [
+        "put_away_the_groceries"
+      ],
+      "min_probability": 0.85,
+      "min_activity": 0.1
+    },
+    "put_away_the_dishes": {
+      "min_probability": 0.4,
+      "min_activity": 0.3,
+      "watched": false,
+      "_why_not_watched": "In the test homes the phone finds 69% of this chore's moments and takes 13% of all others for it, a margin of 0.56, under 0.60 (519 windows from 5 homes; ml/artifacts/chapter4/detection_per_chore.csv). A parent checks it until more clips lift it."
+    },
+    "set_the_table": {
+      "min_probability": 0.6,
+      "min_activity": 0.1,
+      "watched": false,
+      "_why_not_watched": "In the test homes the phone finds 60% of this chore's moments and takes 6% of all others for it, a margin of 0.54, under 0.60 (575 windows from 6 homes; ml/artifacts/chapter4/detection_per_chore.csv). A parent checks it until more clips lift it."
+    },
+    "clear_and_wipe_the_table": {
+      "min_probability": 0.45,
+      "min_activity": 0.5
+    },
+    "wipe_the_kitchen_counter": {
+      "min_probability": 0.6,
+      "min_activity": 0.2
+    },
+    "prepare_a_simple_snack": {
+      "min_probability": 0.55,
+      "min_activity": 0.2
+    },
+    "help_prepare_a_meal": {
+      "min_probability": 0.55,
+      "min_activity": 0.2
+    },
+    "vacuum_the_floor": {
+      "min_probability": 0.6,
+      "min_activity": 0.1
+    },
+    "dust_the_furniture": {
+      "min_probability": 0.45,
+      "min_activity": 0.5
+    },
+    "make_the_bed": {
+      "min_probability": 0.6,
+      "min_activity": 0.1,
+      "watched": false,
+      "_why_not_watched": "In the test homes the phone finds 49% of this chore's moments and takes 8% of all others for it, a margin of 0.40, under 0.60 (80 windows from 4 homes; ml/artifacts/chapter4/detection_per_chore.csv). A parent checks it until more clips lift it."
+    },
+    "put_away_your_clothes": {
+      "min_probability": 0.6,
+      "min_activity": 0.1
+    },
+    "load_the_washing_machine": {
+      "min_probability": 0.35,
+      "min_activity": 0.1
+    },
+    "wash_your_small_clothes": {
+      "min_probability": 0.4,
+      "min_activity": 0.1,
+      "watched": false,
+      "_why_not_watched": "In the test homes the phone finds 0% of this chore's moments and takes 6% of all others for it, a margin of -0.06, under 0.60 (240 windows from 1 homes; ml/artifacts/chapter4/detection_per_chore.csv). A parent checks it until more clips lift it."
+    },
+    "clean_your_shoes": {
+      "min_probability": 0.55,
+      "min_activity": 0.1,
+      "watched": false,
+      "_why_not_watched": "In the test homes the phone finds 5% of this chore's moments and takes 7% of all others for it, a margin of -0.02, under 0.60 (240 windows from 1 homes; ml/artifacts/chapter4/detection_per_chore.csv). A parent checks it until more clips lift it."
+    },
+    "read_a_book": {
+      "min_probability": 0.45,
+      "min_activity": 0.1
+    },
+    "do_your_homework": {
+      "min_probability": 0.45,
+      "min_activity": 0.1
+    },
+    "practise_your_writing": {
+      "min_probability": 0.45,
+      "min_activity": 0.1
+    },
+    "wipe_the_window": {
+      "watched": false,
+      "_why_not_watched": "In the test homes the phone finds 21% of this chore's moments and takes 8% of all others for it, a margin of 0.13, under 0.60 (180 windows from 6 homes; ml/artifacts/chapter4/detection_per_chore.csv). A parent checks it until more clips lift it."
+    },
+    "clean_the_mirror": {
+      "watched": false,
+      "_why_not_watched": "In the test homes the phone (watching it as wipe_the_window) finds 21% of this chore's moments and takes 8% of all others for it, a margin of 0.13, under 0.60 (180 windows from 6 homes; ml/artifacts/chapter4/detection_per_chore.csv). A parent checks it until more clips lift it."
     }
   },
   "evidence_bands": {

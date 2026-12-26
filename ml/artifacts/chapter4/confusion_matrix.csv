@@ -1,7 +1,24 @@
-true \ predicted,wash_the_dishes,clear_and_wipe_the_table,put_away_the_groceries,clean_the_sink,throw_rubbish_in_the_bin,other
-wash_the_dishes,277,3,0,4,5,25
-clear_and_wipe_the_table,18,420,0,15,107,88
-put_away_the_groceries,0,0,7,0,9,19
-clean_the_sink,64,45,0,202,46,30
-throw_rubbish_in_the_bin,23,29,1,1,102,54
-other,47,123,2,8,61,1722
+true \ predicted,wash_the_dishes,clear_and_wipe_the_table,put_away_the_groceries,clean_the_sink,throw_rubbish_in_the_bin,dry_the_dishes,put_away_the_dishes,set_the_table,prepare_a_simple_snack,sweep_the_floor,vacuum_the_floor,wipe_the_window,make_the_bed,fold_the_clothes,put_away_your_clothes,load_the_washing_machine,wash_your_small_clothes,clean_your_shoes,water_the_plants,tend_the_plants,tidy_your_things,read_a_book,other
+wash_the_dishes,1046,25,7,50,19,34,19,3,2,3,0,0,0,4,0,0,10,0,0,0,1,0,11
+clear_and_wipe_the_table,9,337,0,51,167,16,18,7,35,39,4,1,2,21,4,0,0,0,0,0,5,0,13
+put_away_the_groceries,0,7,340,0,19,1,6,3,1,7,3,0,2,5,0,2,0,0,0,0,18,1,29
+clean_the_sink,69,6,0,277,10,4,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,3
+throw_rubbish_in_the_bin,3,4,39,0,115,0,0,0,36,15,4,1,0,0,0,0,1,5,5,0,13,3,0
+dry_the_dishes,74,35,0,0,9,637,27,30,49,0,0,1,0,57,3,4,0,1,0,0,5,0,92
+put_away_the_dishes,68,46,0,2,54,19,173,64,20,6,8,0,0,0,0,2,0,2,1,0,16,1,37
+set_the_table,0,151,9,0,29,25,4,221,21,7,2,4,0,34,10,0,0,1,0,0,10,6,41
+prepare_a_simple_snack,97,13,51,5,7,35,24,16,731,0,1,0,0,4,0,51,0,0,7,117,5,0,138
+sweep_the_floor,0,12,2,0,2,1,0,6,0,196,13,0,3,9,2,0,0,0,0,0,0,0,38
+vacuum_the_floor,2,0,5,0,0,9,2,0,0,7,40,0,0,0,0,0,0,0,0,0,0,0,5
+wipe_the_window,3,2,5,1,0,0,40,3,0,0,0,22,0,6,15,1,1,0,0,1,43,0,37
+make_the_bed,0,0,0,0,0,0,0,0,0,0,0,1,15,31,30,0,0,0,0,0,0,0,3
+fold_the_clothes,0,13,5,0,2,2,0,3,0,13,3,1,44,651,15,7,0,0,0,0,11,0,108
+put_away_your_clothes,0,3,0,0,0,1,0,0,0,3,0,0,3,29,50,0,0,0,0,0,0,0,4
+load_the_washing_machine,10,0,0,2,2,0,0,0,0,0,3,0,0,8,8,90,0,4,0,0,0,0,4
+wash_your_small_clothes,10,9,1,2,41,14,0,0,53,0,0,0,0,0,0,1,0,0,17,0,77,0,15
+clean_your_shoes,0,2,0,0,0,158,0,0,3,0,0,48,0,18,0,0,0,4,0,0,0,0,7
+water_the_plants,0,2,2,0,1,0,0,1,1,0,0,0,0,0,0,0,0,1,361,265,0,0,29
+tend_the_plants,25,0,0,1,2,0,1,0,0,0,0,0,3,0,0,1,0,0,236,510,0,0,22
+tidy_your_things,0,3,1,0,25,1,16,0,3,3,7,1,0,6,0,0,0,0,5,0,395,13,98
+read_a_book,0,0,6,0,6,0,0,0,3,7,0,10,0,16,0,0,0,0,2,0,239,421,116
+other,39,126,61,19,39,64,79,50,110,33,31,23,13,110,21,56,0,20,16,5,204,14,1530

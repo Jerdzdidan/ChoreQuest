@@ -1,6 +1,6 @@
 {
-  "version": "calibrated-20261209-0045",
-  "trained_model": "stage1",
+  "version": "calibrated-20261226-2038",
+  "trained_model": "stage2",
   "input_size": 192,
   "frames_per_second": 4,
   "window": 16,
@@ -11,9 +11,46 @@
     "put_away_the_groceries",
     "clean_the_sink",
     "throw_rubbish_in_the_bin",
+    "dry_the_dishes",
+    "put_away_the_dishes",
+    "set_the_table",
+    "prepare_a_simple_snack",
+    "sweep_the_floor",
+    "vacuum_the_floor",
+    "wipe_the_window",
+    "make_the_bed",
+    "fold_the_clothes",
+    "put_away_your_clothes",
+    "load_the_washing_machine",
+    "wash_your_small_clothes",
+    "clean_your_shoes",
+    "water_the_plants",
+    "tend_the_plants",
+    "tidy_your_things",
+    "read_a_book",
     "other"
   ],
-  "other_class": 5,
+  "other_class": 22,
+  "watched_as": {
+    "wash_your_lunch_box": "wash_the_dishes",
+    "wipe_the_kitchen_counter": "clear_and_wipe_the_table",
+    "wash_the_rice": "prepare_a_simple_snack",
+    "wash_the_vegetables": "prepare_a_simple_snack",
+    "help_prepare_a_meal": "prepare_a_simple_snack",
+    "mop_the_floor": "sweep_the_floor",
+    "clean_the_mirror": "wipe_the_window",
+    "dust_the_furniture": "clear_and_wipe_the_table",
+    "sort_the_laundry": "fold_the_clothes",
+    "fold_the_towels": "fold_the_clothes",
+    "match_the_socks": "fold_the_clothes",
+    "put_away_your_toys": "tidy_your_things",
+    "tidy_your_desk": "tidy_your_things",
+    "tidy_a_shelf": "tidy_your_things",
+    "pack_your_school_bag": "tidy_your_things",
+    "plant_a_seedling": "tend_the_plants",
+    "do_your_homework": "read_a_book",
+    "practise_your_writing": "read_a_book"
+  },
   "scenes": [
     "bedroom",
     "kitchen",
@@ -24,19 +61,19 @@
   "outputs": {
     "chore": [
       0,
-      6
+      23
     ],
-    "activity": 6,
+    "activity": 23,
     "scene": [
-      7,
-      12
+      24,
+      29
     ]
   },
-  "temperature": 0.92,
+  "temperature": 0.91,
   "movement_energy_grid": 16,
-  "backbone_cosine": 0.9821,
+  "backbone_cosine": 0.9818,
   "backbone_float_layers": [
     "backbone_1/mobilenetv2_1.00_192_1/expanded_conv_depthwise_relu_1/Relu6"
   ],
-  "converted_at": "2026-12-09T00:54:46"
+  "converted_at": "2026-12-26T21:00:42"
 }

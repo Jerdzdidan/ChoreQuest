@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 /// whole chore gone.
 const _icons = <String, IconData>{
   'toys': Icons.toys,
-  'basket': Icons.local_laundry_service,
+  'basket': Icons.shopping_basket,
   'slippers': Icons.door_front_door,
   'books': Icons.menu_book,
   'bin': Icons.delete_outline,
@@ -39,6 +39,23 @@ const _icons = <String, IconData>{
   'vacuum': Icons.cleaning_services,
   'fish': Icons.set_meal,
   'bird': Icons.flutter_dash,
+  // The wider catalogue (25 December 2026).
+  'lunchbox': Icons.takeout_dining,
+  'wipe': Icons.soap,
+  'vegetables': Icons.eco,
+  'cooking': Icons.soup_kitchen,
+  'bottle': Icons.local_drink,
+  'mirror': Icons.face_retouching_natural,
+  'socks': Icons.extension,
+  'washer': Icons.local_laundry_service,
+  'handwash': Icons.bubble_chart,
+  'tidy': Icons.inventory_2,
+  'desk': Icons.desk,
+  'bag': Icons.backpack,
+  'weeds': Icons.grass,
+  'sprout': Icons.spa,
+  'homework': Icons.edit_note,
+  'writing': Icons.draw,
 };
 
 /// Every picture a chore can have, for a parent making up their own (PS-2).
@@ -57,7 +74,7 @@ const _categoryColours = <String, (Color, Color)>{
   // Phase 4's categories (CH-2); kitchen, laundry and study are above.
   'floors': (Color(0xFFD6E7F5), Color(0xFF1D4A73)),
   'plants': (Color(0xFFD9F0CB), Color(0xFF2B6320)),
-  'rubbish': (Color(0xFFFFF1C2), Color(0xFF6E5200)),
+  'rubbish': (Color(0xFFE4E8DD), Color(0xFF414B34)),
   'custom': (Color(0xFFEDE3F5), Color(0xFF5B2F7A)),
 };
 

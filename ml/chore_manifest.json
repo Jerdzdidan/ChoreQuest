@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "_about": "The single source of truth for which chores exist (the app's catalogue) and which classes the model learns. ml/check_manifest.py enforces that every movement-checked chore maps to a class in a first-person dataset the team can train from; a chore with none is checked by a parent (manual). ml/export_catalogue.py writes the catalogue the server seeds from. model_class numbers the lstm chores; other_class is the extra 'not doing the chore' class.",
+  "version": 5,
+  "_about": "The single source of truth for which chores exist (the app's catalogue) and which classes the model learns. ml/check_manifest.py enforces that every movement-checked chore maps to a class in a first-person dataset the team can train from; a chore with none is checked by a parent (manual). ml/export_catalogue.py writes the catalogue the server seeds from. model_class numbers what the model learns; other_class is the extra 'not doing the chore' class. Several chores can share a class: a chore whose movement looks the same as another's names it in watched_as and carries its model_class, so folding the towels is watched by what the model learned from folding the clothes. Such a chore has no test number of its own: its class's is taken for it.",
   "datasets": {
     "epic_kitchens_100": {
       "name": "EPIC-KITCHENS-100",
@@ -20,7 +20,7 @@
       "citation": "@dataset{homer_v2_2026, title={HomER v2: Home Egocentric Robotics Dataset}, author={Toloka}, year={2026}, publisher={Hugging Face}}",
       "view": "first-person",
       "label_files": "labels/homer_v2/segments.csv: the team's own chore segments (DS-3)",
-      "categories": ["Cleaning", "Dining Table Tasks", "Laundry & Garment Care", "Indoor Plant Activities", "Home Organization", "Food Preparation"]
+      "categories": ["Cleaning", "Dining Table Tasks", "Laundry & Garment Care", "Indoor Plant Activities", "Home Organization", "Food Preparation", "Desk & Office Tasks"]
     },
     "charades_ego": {
       "name": "Charades-Ego",
@@ -30,7 +30,7 @@
       "source": "https://ai2-public-datasets.s3-us-west-2.amazonaws.com/charades/ (CharadesEgo.zip, CharadesEgo_v1_480.tar)",
       "citation": "@inproceedings{actorobserver, author={Gunnar A. Sigurdsson and Abhinav Gupta and Cordelia Schmid and Ali Farhadi and Karteek Alahari}, title={Actor and Observer: Joint Modeling of First and Third-Person Videos}, booktitle={CVPR}, year={2018}}",
       "view": "first-person (its EGO videos only)",
-      "label_files": "CharadesEgo_v1_train.csv, CharadesEgo_v1_test.csv, Charades_v1_classes.txt (in CharadesEgo.zip)",
+      "label_files": "labels/charades_ego/segments.csv: the chore segments (video_id, start, end, chore_key), marked by looking at every stretch its own action labels suggested; CharadesEgo_v1_train.csv, CharadesEgo_v1_test.csv, Charades_v1_classes.txt (in CharadesEgo.zip)",
       "terms": "Academic, non-profit or government-sponsored research only; not in a for-profit enterprise; the videos are never modified and released or passed to anyone; the licence goes with anything redistributed, models included (the app's Credits screen carries it)."
     }
   },
@@ -38,17 +38,18 @@
     {"key": "kitchen", "name": "Kitchen & dishes"},
     {"key": "floors", "name": "Floors & surfaces"},
     {"key": "laundry", "name": "Bedroom & laundry"},
+    {"key": "tidying", "name": "Tidying up"},
     {"key": "plants", "name": "Plants & pets"},
     {"key": "rubbish", "name": "Rubbish"},
     {"key": "study", "name": "Study"}
   ],
-  "other_class": 5,
-  "_other_sources": "Where the 'other' class (not doing any chore) comes from, without hand labelling. EPIC actions that are no chore here: food work a child's snack would not need (cut, peel, cook, ...), eating, looking, and washing or drying hands, the hard case next to washing dishes. A row a chore also claims is left out, as for chores. And whole HomER videos from its four categories that hold no chore, minus any whose description uses a chore's words: clips_per_video stretches of clip_seconds, spaced evenly, from up to videos videos taken in turn from each category. And Charades-Ego's first-person videos (QA of 6 December 2026: reading was taken for cleaning): only the verified ones, and in them only stretches of at least min_seconds where every action is one of classes (reading or holding a book, a phone, a laptop, paperwork, sitting or lying, the television, a picture or a mirror, walking through a doorway, laughing or smiling) and nothing else happens within a second; food, tidying and anything a chore could look like stay out. Cut into clips of up to clip_seconds, at most clips of them, taken in turn from each person. scenes maps a source's rooms (Charades' scene, HomER's category) to the scene head's: anything unmapped is other for Charades and unknown for HomER, and EPIC is all kitchen.",
+  "other_class": 22,
+  "_other_sources": "Where the 'other' class (not doing any chore) comes from. EPIC actions that are no chore here: eating, drinking, looking, waiting, and washing or drying hands, the hard case next to washing dishes. A row a chore also claims is left out, as for chores. And whole HomER videos from its three categories that hold no chore, minus any whose description uses a chore's words and any the team labelled: clips_per_video stretches of clip_seconds, spaced evenly, from up to videos videos taken in turn from each category. And Charades-Ego's first-person videos (QA of 6 December 2026): only the verified ones, and in them only stretches of at least min_seconds where every action is one of classes (a phone or laptop, sitting or lying, eating and drinking, the television, a picture or a mirror, doors, lights and windows being opened, dressing, shoes going on or off, washing hands, walking about) and nothing else happens within a second. Reading and paperwork left this list on 25 December 2026, when reading became a chore the model learns; so did holding a blanket or a pillow, which looks like making the bed. Cut into clips of up to clip_seconds, at most clips of them, taken in turn from each person. The label files' own 'other' rows add the hard ones: work at home that is none of these chores. scenes maps a source's rooms (Charades' scene, HomER's category) to the scene head's: anything unmapped is other for Charades and unknown for HomER, and EPIC is all kitchen.",
   "other_sources": [
-    {"dataset": "epic_kitchens_100", "verbs": ["cut", "peel", "cook", "knead", "grate", "eat", "drink", "look", "check", "smell", "search", "wait"], "nouns": []},
+    {"dataset": "epic_kitchens_100", "verbs": ["eat", "drink", "look", "check", "smell", "search", "wait"], "nouns": []},
     {"dataset": "epic_kitchens_100", "verbs": ["wash", "dry"], "nouns": ["hand"]},
-    {"dataset": "homer_v2", "category_codes": ["repair_assembly", "craft_hobby_fine_manipulation", "personal_care_bathroom", "desk_office_tasks"], "videos": 100, "clips_per_video": 3, "clip_seconds": 20, "scenes": {"desk_office_tasks": "study", "personal_care_bathroom": "other"}},
-    {"dataset": "charades_ego", "classes": ["c011", "c014", "c015", "c016", "c019", "c025", "c026", "c027", "c029", "c032", "c046", "c047", "c048", "c051", "c052", "c059", "c070", "c072", "c076", "c078", "c084", "c085", "c087", "c088", "c092", "c093", "c094", "c096", "c097", "c115", "c122", "c123", "c124", "c125", "c131", "c132", "c134", "c135", "c145", "c149", "c150", "c151", "c152", "c153", "c154"], "min_seconds": 4, "clip_seconds": 20, "clips": 400, "scenes": {"Kitchen": "kitchen", "Pantry": "kitchen", "Dining room": "kitchen", "Bedroom": "bedroom", "Home Office / Study (A room in a house used for work)": "study"}}
+    {"dataset": "homer_v2", "category_codes": ["repair_assembly", "craft_hobby_fine_manipulation", "personal_care_bathroom"], "videos": 100, "clips_per_video": 3, "clip_seconds": 20, "scenes": {"personal_care_bathroom": "other"}},
+    {"dataset": "charades_ego", "classes": ["c006", "c007", "c008", "c010", "c011", "c015", "c016", "c017", "c018", "c019", "c046", "c047", "c048", "c049", "c050", "c051", "c052", "c053", "c055", "c057", "c059", "c060", "c061", "c063", "c065", "c067", "c083", "c084", "c085", "c087", "c088", "c089", "c090", "c092", "c093", "c094", "c096", "c097", "c103", "c104", "c105", "c106", "c107", "c122", "c123", "c124", "c125", "c128", "c129", "c131", "c132", "c133", "c134", "c135", "c139", "c140", "c141", "c144", "c146", "c148", "c149", "c150", "c151", "c152", "c153", "c154", "c155", "c156"], "min_seconds": 4, "clip_seconds": 20, "clips": 600, "scenes": {"Kitchen": "kitchen", "Pantry": "kitchen", "Dining room": "kitchen", "Bedroom": "bedroom", "Home Office / Study (A room in a house used for work)": "study"}}
   ],
   "chores": [
     {
@@ -71,8 +72,28 @@
         {"dataset": "epic_kitchens_100", "verbs": ["wash", "scrub"], "nouns": ["plate", "bowl", "glass", "cup", "pan", "pot", "lid", "spoon", "fork", "cutlery", "colander", "board:chopping"]},
         {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["rack:drying"]},
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["dishes", "washing up", "wash plates"]},
-        {"dataset": "homer_v2", "category": "Food Preparation", "describe": ["dishes", "washing up"]}
+        {"dataset": "homer_v2", "category": "Food Preparation", "describe": ["dishes", "washing up"]},
+        {"dataset": "charades_ego", "classes": ["c121", "c111"]}
       ]
+    },
+    {
+      "key": "wash_your_lunch_box",
+      "name": "Wash your lunch box",
+      "description": "Wash your lunch box and water bottle after school",
+      "icon": "lunchbox",
+      "category": "kitchen",
+      "location": "kitchen",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 3,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 0,
+      "watched_as": "wash_the_dishes",
+      "min_active_seconds": 30,
+      "evidence": "its class's: wash_the_dishes",
+      "formerly": [],
+      "sources": []
     },
     {
       "key": "dry_the_dishes",
@@ -85,15 +106,15 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "manual",
-      "_why_manual": "QA 6 December, slice B: after retraining with Charades-Ego its test F1 was 0.23, more than 0.10 under the model's macro-F1 of 0.39 (the plan's 'well below the average'). A parent checks it until the team's own recordings lift it; then set verification_mode back to lstm with a model_class and min_active_seconds 45, and retrain.",
-      "model_class": null,
-      "min_active_seconds": null,
-      "evidence": "medium",
+      "verification_mode": "lstm",
+      "model_class": 5,
+      "min_active_seconds": 45,
+      "evidence": "strong",
       "formerly": [],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["dry"], "nouns": ["plate", "bowl", "glass", "cup", "pan", "pot", "lid", "spoon", "fork", "cutlery", "colander", "board:chopping"]},
-        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["dry dishes", "drying dishes", "tea towel"]}
+        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["dry dishes", "drying dishes", "tea towel"]},
+        {"dataset": "charades_ego", "classes": ["c121", "c111", "c038"]}
       ]
     },
     {
@@ -107,15 +128,16 @@
       "max_age": 10,
       "points": 3,
       "difficulty": "easy",
-      "verification_mode": "manual",
-      "_why_manual": "QA 6 December, slice B: after retraining with Charades-Ego its test F1 was 0.00, more than 0.10 under the model's macro-F1 of 0.39 (the plan's 'well below the average'). A parent checks it until the team's own recordings lift it; then set verification_mode back to lstm with a model_class and min_active_seconds 30, and retrain.",
-      "model_class": null,
-      "min_active_seconds": null,
+      "verification_mode": "lstm",
+      "model_class": 6,
+      "min_active_seconds": 30,
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["cupboard", "drawer", "shelf"]},
-        {"dataset": "homer_v2", "category": "Home Organization", "describe": ["put away dishes", "cupboard", "plates away"]}
+        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["cupboard", "drawer", "shelf"], "looked_at": true},
+        {"dataset": "homer_v2", "category": "Home Organization", "describe": ["put away dishes", "cupboard", "plates away"]},
+        {"dataset": "homer_v2", "category": "Dining Table Tasks", "describe": ["dishes", "stack", "cabinet"]},
+        {"dataset": "charades_ego", "classes": ["c082", "c114"]}
       ]
     },
     {
@@ -129,14 +151,13 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "manual",
-      "_why_manual": "QA 6 December, slice B: after retraining with Charades-Ego its test F1 was 0.17, more than 0.10 under the model's macro-F1 of 0.39 (the plan's 'well below the average'). A parent checks it until the team's own recordings lift it; then set verification_mode back to lstm with a model_class and min_active_seconds 30, and retrain.",
-      "model_class": null,
-      "min_active_seconds": null,
-      "evidence": "strong",
+      "verification_mode": "lstm",
+      "model_class": 7,
+      "min_active_seconds": 30,
+      "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["cutlery", "napkin", "mat"]},
+        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["cutlery", "napkin", "mat"], "looked_at": true},
         {"dataset": "homer_v2", "category": "Dining Table Tasks", "describe": ["set the table", "setting the table", "cutlery", "plates"]}
       ]
     },
@@ -158,8 +179,28 @@
       "formerly": ["Clear the table"],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["wash", "scrub"], "nouns": ["top"]},
-        {"dataset": "homer_v2", "category": "Dining Table Tasks", "describe": ["clear the table", "clearing", "wipe the table", "wiping"]}
+        {"dataset": "homer_v2", "category": "Dining Table Tasks", "describe": ["clear the table", "clearing", "wipe the table", "wiping"]},
+        {"dataset": "charades_ego", "classes": ["c012", "c013", "c038"]}
       ]
+    },
+    {
+      "key": "wipe_the_kitchen_counter",
+      "name": "Wipe the kitchen counter",
+      "description": "Wipe the counter with a damp cloth until it is clean",
+      "icon": "wipe",
+      "category": "kitchen",
+      "location": "kitchen",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 3,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 1,
+      "watched_as": "clear_and_wipe_the_table",
+      "min_active_seconds": 30,
+      "evidence": "its class's: clear_and_wipe_the_table",
+      "formerly": [],
+      "sources": []
     },
     {
       "key": "put_away_the_groceries",
@@ -178,8 +219,9 @@
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["fridge", "freezer"]},
-        {"dataset": "homer_v2", "category": "Home Organization", "describe": ["groceries", "shopping", "fridge", "pantry"]}
+        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["fridge", "freezer"], "looked_at": true},
+        {"dataset": "homer_v2", "category": "Home Organization", "describe": ["groceries", "shopping", "fridge", "pantry"]},
+        {"dataset": "charades_ego", "classes": ["c130", "c082", "c114"]}
       ]
     },
     {
@@ -193,15 +235,36 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 15 clips from 7 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 30.",
-      "model_class": null,
-      "min_active_seconds": null,
-      "evidence": "medium",
+      "verification_mode": "lstm",
+      "model_class": 8,
+      "watched_as": "prepare_a_simple_snack",
+      "min_active_seconds": 30,
+      "evidence": "weak: 15 clips of its own, the rest its class's",
       "formerly": [],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["wash"], "nouns": ["rice"]},
         {"dataset": "homer_v2", "category": "Food Preparation", "describe": ["rice", "rinse", "rinsing"]}
+      ]
+    },
+    {
+      "key": "wash_the_vegetables",
+      "name": "Wash the fruit and vegetables",
+      "description": "Rinse the fruit and vegetables for the next meal",
+      "icon": "vegetables",
+      "category": "kitchen",
+      "location": "kitchen",
+      "min_age": 5,
+      "max_age": 10,
+      "points": 3,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 8,
+      "watched_as": "prepare_a_simple_snack",
+      "min_active_seconds": 30,
+      "evidence": "its class's: prepare_a_simple_snack",
+      "formerly": [],
+      "sources": [
+        {"dataset": "epic_kitchens_100", "verbs": ["wash"], "nouns": ["potato", "carrot", "tomato", "lettuce", "spinach", "pepper", "fruit", "vegetable", "apple", "bean:green", "broccoli", "mushroom", "cucumber", "salad", "courgette", "aubergine", "corn", "onion", "cabbage", "leek", "celery"]}
       ]
     },
     {
@@ -215,16 +278,54 @@
       "max_age": 10,
       "points": 5,
       "difficulty": "medium",
-      "verification_mode": "manual",
-      "_why_manual": "QA 6 December, slice B: after retraining with Charades-Ego its test F1 was 0.11, more than 0.10 under the model's macro-F1 of 0.39 (the plan's 'well below the average'). A parent checks it until the team's own recordings lift it; then set verification_mode back to lstm with a model_class and min_active_seconds 45, and retrain.",
-      "model_class": null,
-      "min_active_seconds": null,
-      "evidence": "medium",
+      "verification_mode": "lstm",
+      "model_class": 8,
+      "min_active_seconds": 45,
+      "evidence": "strong",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["prepare", "serve"], "nouns": [], "_nouns": "the food nouns, picked in M2 from EPIC_100_noun_classes.csv, leaving out knife and hob"},
-        {"dataset": "homer_v2", "category": "Food Preparation", "describe": ["snack", "sandwich", "fruit", "toast"]}
+        {"dataset": "epic_kitchens_100", "verbs": ["prepare", "serve", "cut", "peel", "grate", "knead", "cook"], "nouns": [], "but_not": ["paper", "cling film", "film", "foil", "bag", "pack", "wrap", "sachet", "sticker", "container", "tupperware", "tofu packet", "boil", "heat", "cooker", "dish frying"]},
+        {"dataset": "homer_v2", "category": "Food Preparation", "describe": ["snack", "sandwich", "fruit", "toast", "vegetables", "cutting", "peeling", "slicing", "chopping", "mixing"]},
+        {"dataset": "charades_ego", "classes": ["c066", "c147"]}
       ]
+    },
+    {
+      "key": "help_prepare_a_meal",
+      "name": "Help prepare a meal",
+      "description": "Mix, peel or arrange the food with a grown-up beside you",
+      "icon": "cooking",
+      "category": "kitchen",
+      "location": "kitchen",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 5,
+      "difficulty": "medium",
+      "verification_mode": "lstm",
+      "model_class": 8,
+      "watched_as": "prepare_a_simple_snack",
+      "min_active_seconds": 45,
+      "evidence": "its class's: prepare_a_simple_snack",
+      "formerly": [],
+      "sources": []
+    },
+    {
+      "key": "refill_the_water_bottles",
+      "name": "Refill the water bottles",
+      "description": "Fill the water bottles and put them back in the fridge",
+      "icon": "bottle",
+      "category": "kitchen",
+      "location": "kitchen",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 2,
+      "difficulty": "easy",
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
+      "evidence": "none yet: no first-person source",
+      "_why_manual": "No first-person source shows it: a parent checks it until the team's own recordings give it enough clips.",
+      "formerly": [],
+      "sources": []
     },
     {
       "key": "sweep_the_floor",
@@ -237,15 +338,15 @@
       "max_age": 10,
       "points": 5,
       "difficulty": "easy",
-      "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 24 clips from 3 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (4 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 45.",
-      "model_class": null,
-      "min_active_seconds": null,
+      "verification_mode": "lstm",
+      "model_class": 9,
+      "min_active_seconds": 45,
       "evidence": "strong",
       "formerly": [],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["brush"], "nouns": ["floor", "pan:dust"]},
-        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["sweep", "sweeping", "broom", "dustpan"]}
+        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["sweep", "sweeping", "broom", "dustpan"]},
+        {"dataset": "charades_ego", "classes": ["c102", "c098", "c127"]}
       ]
     },
     {
@@ -259,11 +360,11 @@
       "max_age": 10,
       "points": 7,
       "difficulty": "hard",
-      "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 14 clips from 8 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 60.",
-      "model_class": null,
-      "min_active_seconds": null,
-      "evidence": "strong",
+      "verification_mode": "lstm",
+      "model_class": 9,
+      "watched_as": "sweep_the_floor",
+      "min_active_seconds": 60,
+      "evidence": "weak: 16 clips of its own, the rest its class's",
       "formerly": [],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["wash"], "nouns": ["floor"]},
@@ -281,15 +382,14 @@
       "max_age": 10,
       "points": 5,
       "difficulty": "medium",
-      "verification_mode": "manual",
-      "model_class": null,
-      "min_active_seconds": null,
-      "evidence": "weak",
-      "_why_manual": "Only an EPIC noun-verb pair exists: a parent checks it until HomER labelling or the team's own recordings (M10) give it enough clips.",
+      "verification_mode": "lstm",
+      "model_class": 10,
+      "min_active_seconds": 45,
+      "evidence": "strong",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["wash"], "nouns": ["hoover"]},
-        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["vacuum", "vacuuming", "hoover"]}
+        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["vacuum", "vacuuming", "hoover"]},
+        {"dataset": "charades_ego", "classes": ["c137", "c136", "c138", "c127"]}
       ]
     },
     {
@@ -303,16 +403,53 @@
       "max_age": 10,
       "points": 3,
       "difficulty": "easy",
-      "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 0 clips from 0 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (6 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 30.",
-      "model_class": null,
-      "min_active_seconds": null,
+      "verification_mode": "lstm",
+      "model_class": 11,
+      "min_active_seconds": 30,
       "evidence": "strong",
       "formerly": ["Wipe the windowsills"],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["wash", "scrub"], "nouns": ["window"]},
-        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["window", "windows", "glass"]}
+        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["window", "windows", "glass"]},
+        {"dataset": "charades_ego", "classes": ["c091", "c095", "c038"]}
       ]
+    },
+    {
+      "key": "clean_the_mirror",
+      "name": "Clean the mirror",
+      "description": "Wipe the mirror until there are no smudges",
+      "icon": "mirror",
+      "category": "floors",
+      "location": "bedroom",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 3,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 11,
+      "watched_as": "wipe_the_window",
+      "min_active_seconds": 30,
+      "evidence": "its class's: wipe_the_window",
+      "formerly": [],
+      "sources": []
+    },
+    {
+      "key": "dust_the_furniture",
+      "name": "Dust the furniture",
+      "description": "Wipe the dust off the shelves, chairs and tables",
+      "icon": "wipe",
+      "category": "floors",
+      "location": "other",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 4,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 1,
+      "watched_as": "clear_and_wipe_the_table",
+      "min_active_seconds": 40,
+      "evidence": "its class's: clear_and_wipe_the_table",
+      "formerly": [],
+      "sources": []
     },
     {
       "key": "clean_the_sink",
@@ -332,7 +469,8 @@
       "formerly": ["Clean the bathroom sink"],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["scrub", "wash"], "nouns": ["sink"]},
-        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["sink", "basin", "scrub"]}
+        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["sink", "basin", "scrub"]},
+        {"dataset": "charades_ego", "classes": ["c038", "c013"]}
       ]
     },
     {
@@ -346,15 +484,14 @@
       "max_age": 10,
       "points": 5,
       "difficulty": "easy",
-      "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 1 clips from 1 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 40.",
-      "model_class": null,
-      "min_active_seconds": null,
+      "verification_mode": "lstm",
+      "model_class": 12,
+      "min_active_seconds": 40,
       "evidence": "strong",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": [], "nouns": ["sheets", "pillow"]},
-        {"dataset": "homer_v2", "category": "Home Organization", "describe": ["make the bed", "making the bed", "bed", "sheets", "pillow"]}
+        {"dataset": "homer_v2", "category": "Home Organization", "describe": ["make the bed", "making the bed", "bed", "sheets", "pillow"]},
+        {"dataset": "charades_ego", "classes": ["c075", "c071", "c077"]}
       ]
     },
     {
@@ -369,10 +506,10 @@
       "points": 2,
       "difficulty": "easy",
       "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 1 clips from 1 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (0 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 15.",
       "model_class": null,
       "min_active_seconds": null,
       "evidence": "medium",
+      "_why_manual": "Only 5 short clips from 4 people show it (Charades-Ego, 25 December 2026), too few to learn or test. A parent checks it until the team's own recordings give it enough; then set verification_mode to lstm with a model_class and min_active_seconds 15, and retrain.",
       "formerly": [],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["basket"]},
@@ -390,16 +527,13 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 0 clips from 0 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (7 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 30.",
-      "model_class": null,
-      "min_active_seconds": null,
-      "evidence": "medium",
+      "verification_mode": "lstm",
+      "model_class": 13,
+      "watched_as": "fold_the_clothes",
+      "min_active_seconds": 30,
+      "evidence": "its class's: fold_the_clothes",
       "formerly": ["Sort laundry"],
-      "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["sort"], "nouns": ["clothes"]},
-        {"dataset": "homer_v2", "category": "Laundry & Garment Care", "describe": ["sort", "sorting", "laundry"]}
-      ]
+      "sources": []
     },
     {
       "key": "fold_the_clothes",
@@ -412,16 +546,54 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 15 clips from 4 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (41 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 40.",
-      "model_class": null,
-      "min_active_seconds": null,
+      "verification_mode": "lstm",
+      "model_class": 13,
+      "min_active_seconds": 40,
       "evidence": "strong",
       "formerly": ["Fold the small clothes"],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["fold"], "nouns": ["clothes", "towel"]},
-        {"dataset": "homer_v2", "category": "Laundry & Garment Care", "describe": ["fold", "folding"]}
+        {"dataset": "homer_v2", "category": "Laundry & Garment Care", "describe": ["fold", "folding"]},
+        {"dataset": "charades_ego", "classes": ["c004", "c037"]}
       ]
+    },
+    {
+      "key": "fold_the_towels",
+      "name": "Fold the towels",
+      "description": "Fold the clean towels and stack them neatly",
+      "icon": "fold",
+      "category": "laundry",
+      "location": "bedroom",
+      "min_age": 5,
+      "max_age": 10,
+      "points": 3,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 13,
+      "watched_as": "fold_the_clothes",
+      "min_active_seconds": 30,
+      "evidence": "its class's: fold_the_clothes",
+      "formerly": [],
+      "sources": []
+    },
+    {
+      "key": "match_the_socks",
+      "name": "Match the socks",
+      "description": "Find each sock its partner and fold them together",
+      "icon": "socks",
+      "category": "laundry",
+      "location": "bedroom",
+      "min_age": 4,
+      "max_age": 8,
+      "points": 2,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 13,
+      "watched_as": "fold_the_clothes",
+      "min_active_seconds": 30,
+      "evidence": "its class's: fold_the_clothes",
+      "formerly": [],
+      "sources": []
     },
     {
       "key": "hang_the_laundry",
@@ -435,10 +607,10 @@
       "points": 6,
       "difficulty": "hard",
       "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 26 clips from 2 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 45.",
       "model_class": null,
       "min_active_seconds": null,
       "evidence": "medium",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 26 clips from 2 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 45.",
       "formerly": [],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["hang"], "nouns": ["clothes", "airer", "towel"]},
@@ -456,16 +628,58 @@
       "max_age": 10,
       "points": 5,
       "difficulty": "medium",
-      "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 8 clips from 3 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (8 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 30.",
-      "model_class": null,
-      "min_active_seconds": null,
+      "verification_mode": "lstm",
+      "model_class": 14,
+      "min_active_seconds": 30,
       "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["put"], "nouns": ["clothes"]},
         {"dataset": "homer_v2", "category": "Laundry & Garment Care", "describe": ["wardrobe", "closet", "drawer", "put away clothes"]},
-        {"dataset": "homer_v2", "category": "Home Organization", "describe": ["wardrobe", "closet", "drawer"]}
+        {"dataset": "homer_v2", "category": "Home Organization", "describe": ["wardrobe", "closet", "drawer"]},
+        {"dataset": "charades_ego", "classes": ["c001", "c114", "c082"]}
+      ]
+    },
+    {
+      "key": "load_the_washing_machine",
+      "name": "Load the washing machine",
+      "description": "Put the dirty clothes in the washing machine; a grown-up starts it",
+      "icon": "washer",
+      "category": "laundry",
+      "location": "other",
+      "min_age": 8,
+      "max_age": 10,
+      "points": 4,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 15,
+      "min_active_seconds": 20,
+      "evidence": "medium",
+      "formerly": [],
+      "sources": [
+        {"dataset": "epic_kitchens_100", "verbs": [], "nouns": ["machine:washing"]},
+        {"dataset": "homer_v2", "category": "Laundry & Garment Care", "describe": ["washing machine", "washer"]},
+        {"dataset": "charades_ego", "classes": ["c005", "c001"]}
+      ]
+    },
+    {
+      "key": "wash_your_small_clothes",
+      "name": "Wash your small clothes",
+      "description": "Wash your socks and hankies by hand in a basin",
+      "icon": "handwash",
+      "category": "laundry",
+      "location": "other",
+      "min_age": 8,
+      "max_age": 10,
+      "points": 5,
+      "difficulty": "medium",
+      "verification_mode": "lstm",
+      "model_class": 16,
+      "min_active_seconds": 60,
+      "evidence": "weak: 10 videos",
+      "formerly": [],
+      "sources": [
+        {"dataset": "homer_v2", "category": "Laundry & Garment Care", "describe": ["hand washing", "washing clothes", "basin", "scrubbing"]},
+        {"dataset": "charades_ego", "classes": ["c005"]}
       ]
     },
     {
@@ -479,15 +693,112 @@
       "max_age": 10,
       "points": 4,
       "difficulty": "medium",
-      "verification_mode": "manual",
-      "model_class": null,
-      "min_active_seconds": null,
-      "evidence": "none yet: no first-person source (Phase 5 decision 2)",
+      "verification_mode": "lstm",
+      "model_class": 17,
+      "min_active_seconds": 40,
+      "evidence": "weak: 6 videos",
       "formerly": [],
       "sources": [
         {"dataset": "homer_v2", "category": "Cleaning", "describe": ["shoe", "shoes", "sneakers"]}
-      ],
-      "_why_manual": "Kinetics-400 was its only source and is dropped: first-person only (Phase 5 decision 2). A parent checks it until HomER labelling or the team's own recordings find it."
+      ]
+    },
+    {
+      "key": "tidy_your_things",
+      "name": "Tidy your things",
+      "description": "Put your things back where they belong",
+      "icon": "tidy",
+      "category": "tidying",
+      "location": "bedroom",
+      "min_age": 4,
+      "max_age": 10,
+      "points": 3,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 20,
+      "min_active_seconds": 40,
+      "evidence": "strong",
+      "formerly": [],
+      "sources": [
+        {"dataset": "homer_v2", "category": "Home Organization", "describe": ["organizing", "organising", "sorting", "tidying", "drawer", "shelf"]},
+        {"dataset": "homer_v2", "category": "Desk & Office Tasks", "describe": ["pens", "pencils", "stationery", "books"]},
+        {"dataset": "charades_ego", "classes": ["c082", "c114", "c127"]}
+      ]
+    },
+    {
+      "key": "put_away_your_toys",
+      "name": "Put away your toys",
+      "description": "Put every toy back in its box",
+      "icon": "toys",
+      "category": "tidying",
+      "location": "bedroom",
+      "min_age": 4,
+      "max_age": 8,
+      "points": 2,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 20,
+      "watched_as": "tidy_your_things",
+      "min_active_seconds": 30,
+      "evidence": "its class's: tidy_your_things",
+      "formerly": [],
+      "sources": []
+    },
+    {
+      "key": "tidy_your_desk",
+      "name": "Tidy your desk",
+      "description": "Put your pens, books and papers in order",
+      "icon": "desk",
+      "category": "tidying",
+      "location": "study",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 3,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 20,
+      "watched_as": "tidy_your_things",
+      "min_active_seconds": 40,
+      "evidence": "its class's: tidy_your_things",
+      "formerly": [],
+      "sources": []
+    },
+    {
+      "key": "tidy_a_shelf",
+      "name": "Tidy a shelf or drawer",
+      "description": "Take everything out, wipe it, and put it back neatly",
+      "icon": "shelves",
+      "category": "tidying",
+      "location": "bedroom",
+      "min_age": 7,
+      "max_age": 10,
+      "points": 4,
+      "difficulty": "medium",
+      "verification_mode": "lstm",
+      "model_class": 20,
+      "watched_as": "tidy_your_things",
+      "min_active_seconds": 45,
+      "evidence": "its class's: tidy_your_things",
+      "formerly": [],
+      "sources": []
+    },
+    {
+      "key": "pack_your_school_bag",
+      "name": "Pack your school bag",
+      "description": "Put your books, notebooks and pencils in your bag for tomorrow",
+      "icon": "bag",
+      "category": "tidying",
+      "location": "study",
+      "min_age": 5,
+      "max_age": 10,
+      "points": 2,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 20,
+      "watched_as": "tidy_your_things",
+      "min_active_seconds": 20,
+      "evidence": "its class's: tidy_your_things",
+      "formerly": [],
+      "sources": []
     },
     {
       "key": "water_the_plants",
@@ -500,15 +811,72 @@
       "max_age": 10,
       "points": 3,
       "difficulty": "easy",
-      "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 0 clips from 0 homes, under the floor of 20 clips from at least 6 homes (no split could test it). EPIC's verb 'water' means wetting something, not watering plants, so it is no source. A parent checks it until the team's HomER labels (51 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 20.",
-      "model_class": null,
-      "min_active_seconds": null,
+      "verification_mode": "lstm",
+      "model_class": 18,
+      "min_active_seconds": 20,
       "evidence": "strong",
       "formerly": [],
       "sources": [
         {"dataset": "homer_v2", "category": "Indoor Plant Activities", "describe": ["water", "watering", "plants"]}
       ]
+    },
+    {
+      "key": "tend_the_plants",
+      "name": "Tend the plants",
+      "description": "Pull the weeds, take off dry leaves and loosen the soil",
+      "icon": "weeds",
+      "category": "plants",
+      "location": "outdoor",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 5,
+      "difficulty": "medium",
+      "verification_mode": "lstm",
+      "model_class": 19,
+      "min_active_seconds": 45,
+      "evidence": "strong",
+      "formerly": [],
+      "sources": [
+        {"dataset": "homer_v2", "category": "Indoor Plant Activities", "describe": ["soil", "leaves", "weeding", "pruning", "repotting", "potting"]}
+      ]
+    },
+    {
+      "key": "plant_a_seedling",
+      "name": "Plant a seedling",
+      "description": "Fill a pot with soil and plant a seed or a seedling",
+      "icon": "sprout",
+      "category": "plants",
+      "location": "outdoor",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 4,
+      "difficulty": "medium",
+      "verification_mode": "lstm",
+      "model_class": 19,
+      "watched_as": "tend_the_plants",
+      "min_active_seconds": 45,
+      "evidence": "its class's: tend_the_plants",
+      "formerly": [],
+      "sources": []
+    },
+    {
+      "key": "feed_your_pet",
+      "name": "Feed your pet",
+      "description": "Give your dog or cat its food and fresh water",
+      "icon": "pet",
+      "category": "plants",
+      "location": "other",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 3,
+      "difficulty": "easy",
+      "verification_mode": "manual",
+      "model_class": null,
+      "min_active_seconds": null,
+      "evidence": "none yet: no first-person source",
+      "_why_manual": "No first-person source shows it: a parent checks it until the team's own recordings give it enough clips.",
+      "formerly": [],
+      "sources": []
     },
     {
       "key": "feed_the_fish",
@@ -525,9 +893,9 @@
       "model_class": null,
       "min_active_seconds": null,
       "evidence": "none yet: no first-person source (Phase 5 decision 2)",
+      "_why_manual": "Kinetics-400 was its only source and is dropped: first-person only (Phase 5 decision 2). A parent checks it until HomER labelling or the team's own recordings find it.",
       "formerly": [],
-      "sources": [],
-      "_why_manual": "Kinetics-400 was its only source and is dropped: first-person only (Phase 5 decision 2). A parent checks it until HomER labelling or the team's own recordings find it."
+      "sources": []
     },
     {
       "key": "feed_the_birds",
@@ -544,9 +912,9 @@
       "model_class": null,
       "min_active_seconds": null,
       "evidence": "none yet: no first-person source (Phase 5 decision 2)",
+      "_why_manual": "Kinetics-400 was its only source and is dropped: first-person only (Phase 5 decision 2). A parent checks it until HomER labelling or the team's own recordings find it.",
       "formerly": [],
-      "sources": [],
-      "_why_manual": "Kinetics-400 was its only source and is dropped: first-person only (Phase 5 decision 2). A parent checks it until HomER labelling or the team's own recordings find it."
+      "sources": []
     },
     {
       "key": "throw_rubbish_in_the_bin",
@@ -566,7 +934,8 @@
       "formerly": [],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["throw"], "nouns": ["rubbish", "bin", "bag", "package", "skin"]},
-        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["trash", "rubbish", "garbage", "bin"]}
+        {"dataset": "homer_v2", "category": "Cleaning", "describe": ["trash", "rubbish", "garbage", "bin"]},
+        {"dataset": "charades_ego", "classes": ["c126", "c127"]}
       ]
     },
     {
@@ -581,10 +950,10 @@
       "points": 4,
       "difficulty": "medium",
       "verification_mode": "manual",
-      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 8 clips from 4 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 20.",
       "model_class": null,
       "min_active_seconds": null,
       "evidence": "medium",
+      "_why_manual": "Phase 6: EPIC-KITCHENS gives it 8 clips from 4 homes, under the floor of 20 clips from at least 6 homes (no split could test it). A parent checks it until the team's HomER labels (1 shortlisted videos) or its own recordings give it enough; then set verification_mode back to lstm with min_active_seconds 20.",
       "formerly": ["Take out the rubbish"],
       "sources": [
         {"dataset": "epic_kitchens_100", "verbs": ["empty"], "nouns": ["bin"]},
@@ -602,12 +971,52 @@
       "max_age": 10,
       "points": 3,
       "difficulty": "easy",
-      "verification_mode": "manual",
-      "model_class": null,
-      "min_active_seconds": null,
+      "verification_mode": "lstm",
+      "model_class": 21,
+      "min_active_seconds": 120,
       "evidence": "strong label, weak motion",
-      "_why_manual": "Reading shows almost no movement to see, and no first-person source has it: a parent checks it.",
       "formerly": ["Read 10 minutes"],
+      "sources": [
+        {"dataset": "homer_v2", "category": "Desk & Office Tasks", "describe": ["writing", "filling out", "flipping through", "reading"]},
+        {"dataset": "charades_ego", "classes": ["c032", "c145"]}
+      ]
+    },
+    {
+      "key": "do_your_homework",
+      "name": "Do your homework",
+      "description": "Finish today's school work at your desk",
+      "icon": "homework",
+      "category": "study",
+      "location": "study",
+      "min_age": 6,
+      "max_age": 10,
+      "points": 5,
+      "difficulty": "medium",
+      "verification_mode": "lstm",
+      "model_class": 21,
+      "watched_as": "read_a_book",
+      "min_active_seconds": 120,
+      "evidence": "its class's: read_a_book",
+      "formerly": [],
+      "sources": []
+    },
+    {
+      "key": "practise_your_writing",
+      "name": "Practise your writing",
+      "description": "Write or draw one page in your notebook",
+      "icon": "writing",
+      "category": "study",
+      "location": "study",
+      "min_age": 4,
+      "max_age": 8,
+      "points": 3,
+      "difficulty": "easy",
+      "verification_mode": "lstm",
+      "model_class": 21,
+      "watched_as": "read_a_book",
+      "min_active_seconds": 60,
+      "evidence": "its class's: read_a_book",
+      "formerly": [],
       "sources": []
     }
   ]

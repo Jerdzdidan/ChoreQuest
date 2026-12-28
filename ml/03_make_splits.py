@@ -33,7 +33,10 @@ has, so leave such homes out when comparing the two. Slice B (QA, 6 December)
 used it: the split was made with --seed 599 while the model still had nine
 chores, and kept with --keep after four of them went to parents. It was kept
 again when the model grew to twenty-two chores (25 December). HomER homes that
-turned out to be one home then got a new name, and were dealt as new.
+turned out to be one home then got a new name, and were dealt as new. And again,
+with --seed 25, when washing food, reading and homework became chores of their
+own (28 December): the seed was taken for moving the fewest homes, which was
+three of one clip each, from train to val.
 """
 import argparse
 import json

@@ -41,7 +41,7 @@ someone has looked at them (looked_at); and segments.csv holds what they saw,
 as video_id, start, end, chore_key ("other", or "none" for no chore at all).
 It overrules the verbs and nouns: a row that touches a stretch in it is left
 out, and the stretch itself is cut, whole when it is a row of the dataset's and
-in pieces of up to 20 seconds otherwise.
+in pieces of up to 20 seconds otherwise. These come on top of --max-per-chore.
 
 HomER's and Charades-Ego's chore clips come from label files. HomER's videos
 run five to ten minutes of one chore, and two moments a minute apart teach more
@@ -195,7 +195,6 @@ def epic_candidates(manifest):
                 continue
             if end - start >= MIN_SECONDS:
                 found.append(clip(claims.pop(), row["video_id"], start, end, row["narration_id"]))
-    # First, so that --max-per-chore keeps them.
     seen = []
     for video_id, parts in sorted(looked_at.items()):
         for start, end, key in parts:
@@ -204,7 +203,8 @@ def epic_candidates(manifest):
                 continue
             row = names.get((video_id, round(start, 2), round(end, 2)))
             pieces = [(start, end)] if row else stretches(start, end, math.ceil((end - start) / STRETCH))
-            seen += [clip(label, video_id, a, b, row or f"{video_id}_{int(a * 10):06d}_{int(b * 10):06d}") for a, b in pieces]
+            seen += [clip(label, video_id, a, b, row or f"{video_id}_{int(a * 10):06d}_{int(b * 10):06d}")
+                     | {"looked_at": True} for a, b in pieces]
     return seen + found, ambiguous
 
 
@@ -599,7 +599,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="count and report; cut nothing")
     parser.add_argument("--list-videos", action="store_true", help="write data/epic_videos_needed.txt and stop")
-    parser.add_argument("--max-per-chore", type=int, default=400, help="public clips kept per chore (default 400)")
+    parser.add_argument("--max-per-chore", type=int, default=400, help="EPIC rows matched by verb and noun kept per chore (default 400)")
     parser.add_argument("--jobs", type=int, default=6, help="clips cut at once (default 6)")
     parser.add_argument("--offline", action="store_true",
                         help="cut nothing from the web: go on with the clips and videos on disk, "
@@ -612,7 +612,10 @@ def main():
     homer, unused = homer_candidates(classes)
     charades, unused_charades = charades_candidates(manifest)
     own, unknown = own_candidates(classes)
-    public = spread([c for c in epic if c["label"] in keys], args.max_per_chore)
+    wanted = [c for c in epic if c["label"] in keys]
+    # Someone picked the ones they looked at: they come on top of --max-per-chore.
+    public = [c for c in wanted if c.get("looked_at")]
+    public += spread([c for c in wanted if not c.get("looked_at")], args.max_per_chore)
     public += homer + charades
     public += homer_other_candidates(manifest)
     public += charades_other_candidates(manifest)

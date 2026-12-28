@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "_about": "The single source of truth for which chores exist (the app's catalogue) and which classes the model learns. ml/check_manifest.py enforces that every movement-checked chore maps to a class in a first-person dataset the team can train from; a chore with none is checked by a parent (manual). ml/export_catalogue.py writes the catalogue the server seeds from. model_class numbers what the model learns; other_class is the extra 'not doing the chore' class. Several chores can share a class: a chore whose movement looks the same as another's names it in watched_as and carries its model_class, so folding the towels is watched by what the model learned from folding the clothes. Such a chore has no test number of its own: its class's is taken for it.",
   "datasets": {
     "epic_kitchens_100": {
@@ -43,8 +43,8 @@
     {"key": "rubbish", "name": "Rubbish"},
     {"key": "study", "name": "Study"}
   ],
-  "other_class": 22,
-  "_other_sources": "Where the 'other' class (not doing any chore) comes from. EPIC actions that are no chore here: eating, drinking, looking, waiting, and washing or drying hands, the hard case next to washing dishes. A row a chore also claims is left out, as for chores. And whole HomER videos from its three categories that hold no chore, minus any whose description uses a chore's words and any the team labelled: clips_per_video stretches of clip_seconds, spaced evenly, from up to videos videos taken in turn from each category. And Charades-Ego's first-person videos (QA of 6 December 2026): only the verified ones, and in them only stretches of at least min_seconds where every action is one of classes (a phone or laptop, sitting or lying, eating and drinking, the television, a picture or a mirror, doors, lights and windows being opened, dressing, shoes going on or off, washing hands, walking about) and nothing else happens within a second. Reading and paperwork left this list on 25 December 2026, when reading became a chore the model learns; so did holding a blanket or a pillow, which looks like making the bed. Cut into clips of up to clip_seconds, at most clips of them, taken in turn from each person. The label files' own 'other' rows add the hard ones: work at home that is none of these chores. scenes maps a source's rooms (Charades' scene, HomER's category) to the scene head's: anything unmapped is other for Charades and unknown for HomER, and EPIC is all kitchen.",
+  "other_class": 24,
+  "_other_sources": "Where the 'other' class (not doing any chore) comes from. EPIC actions that are no chore here: eating, drinking, looking, waiting, and washing or drying hands, the hard case next to washing dishes. A row a chore also claims is left out, as for chores. And whole HomER videos from its three categories that hold no chore, minus any whose description uses a chore's words and any the team labelled: clips_per_video stretches of clip_seconds, spaced evenly, from up to videos videos taken in turn from each category. And Charades-Ego's first-person videos (QA of 6 December 2026): only the verified ones, and in them only stretches of at least min_seconds where every action is one of classes (a phone or laptop, sitting or lying, eating and drinking, the television, a picture or a mirror, doors, lights and windows being opened, dressing, shoes going on or off, washing hands, walking about) and nothing else happens within a second. Reading and paperwork left this list on 25 December 2026, when reading became a chore the model learns; so did holding a blanket or a pillow, which looks like making the bed. Cut into clips of up to clip_seconds, at most clips of them, taken in turn from each person. The label files' own 'other' rows add the hard ones: work at home that is none of these chores and, since the phone test of 28 December 2026, fruit and vegetables taken, held or moved but not washed, and paper stapled, bound, wrapped or packed at a desk, which is neither reading nor homework. scenes maps a source's rooms (Charades' scene, HomER's category) to the scene head's: anything unmapped is other for Charades and unknown for HomER, and EPIC is all kitchen.",
   "other_sources": [
     {"dataset": "epic_kitchens_100", "verbs": ["eat", "drink", "look", "check", "smell", "search", "wait"], "nouns": []},
     {"dataset": "epic_kitchens_100", "verbs": ["wash", "dry"], "nouns": ["hand"]},
@@ -236,8 +236,8 @@
       "points": 4,
       "difficulty": "medium",
       "verification_mode": "lstm",
-      "model_class": 8,
-      "watched_as": "prepare_a_simple_snack",
+      "model_class": 22,
+      "watched_as": "wash_the_vegetables",
       "min_active_seconds": 30,
       "evidence": "weak: 15 clips of its own, the rest its class's",
       "formerly": [],
@@ -258,13 +258,13 @@
       "points": 3,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 8,
-      "watched_as": "prepare_a_simple_snack",
+      "model_class": 22,
       "min_active_seconds": 30,
-      "evidence": "its class's: prepare_a_simple_snack",
+      "evidence": "medium",
       "formerly": [],
       "sources": [
-        {"dataset": "epic_kitchens_100", "verbs": ["wash"], "nouns": ["potato", "carrot", "tomato", "lettuce", "spinach", "pepper", "fruit", "vegetable", "apple", "bean:green", "broccoli", "mushroom", "cucumber", "salad", "courgette", "aubergine", "corn", "onion", "cabbage", "leek", "celery"]}
+        {"dataset": "epic_kitchens_100", "verbs": ["wash"], "nouns": ["potato", "carrot", "tomato", "lettuce", "spinach", "pepper", "fruit", "vegetable", "apple", "bean:green", "broccoli", "mushroom", "cucumber", "salad", "courgette", "aubergine", "corn", "onion", "cabbage", "leek", "celery", "leaf", "peach", "blueberry", "blackberry", "choi:pak", "onion:spring", "mango", "grape", "lime", "pear", "strawberry", "raspberry", "finger:lady", "asparagus"], "but_not": ["wipe", "knife", "off hand", "cloth"]},
+        {"dataset": "homer_v2", "category": "Food Preparation", "describe": ["vegetables", "fruit"]}
       ]
     },
     {
@@ -977,8 +977,7 @@
       "evidence": "strong label, weak motion",
       "formerly": ["Read 10 minutes"],
       "sources": [
-        {"dataset": "homer_v2", "category": "Desk & Office Tasks", "describe": ["writing", "filling out", "flipping through", "reading"]},
-        {"dataset": "charades_ego", "classes": ["c032", "c145"]}
+        {"dataset": "charades_ego", "classes": ["c032"]}
       ]
     },
     {
@@ -993,12 +992,14 @@
       "points": 5,
       "difficulty": "medium",
       "verification_mode": "lstm",
-      "model_class": 21,
-      "watched_as": "read_a_book",
+      "model_class": 23,
       "min_active_seconds": 120,
-      "evidence": "its class's: read_a_book",
+      "evidence": "strong label, weak motion",
       "formerly": [],
-      "sources": []
+      "sources": [
+        {"dataset": "homer_v2", "category": "Desk & Office Tasks", "describe": ["writing", "filling out", "flipping through", "reading"]},
+        {"dataset": "charades_ego", "classes": ["c145"]}
+      ]
     },
     {
       "key": "practise_your_writing",
@@ -1012,10 +1013,10 @@
       "points": 3,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 21,
-      "watched_as": "read_a_book",
+      "model_class": 23,
+      "watched_as": "do_your_homework",
       "min_active_seconds": 60,
-      "evidence": "its class's: read_a_book",
+      "evidence": "its class's: do_your_homework",
       "formerly": [],
       "sources": []
     }

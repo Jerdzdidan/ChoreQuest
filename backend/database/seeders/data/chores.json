@@ -1,6 +1,6 @@
 {
   "_about": "Written by ml/export_catalogue.py from ml/chore_manifest.json. Edit the manifest, not this file.",
-  "version": 5,
+  "version": 6,
   "categories": [
     {
       "key": "kitchen",
@@ -173,7 +173,7 @@
       "max_age": 10,
       "difficulty": "medium",
       "verification_mode": "lstm",
-      "model_class": 8,
+      "model_class": 22,
       "min_active_seconds": 30,
       "formerly": [],
       "default_points": 4
@@ -189,7 +189,7 @@
       "max_age": 10,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 8,
+      "model_class": 22,
       "min_active_seconds": 30,
       "formerly": [],
       "default_points": 3
@@ -777,7 +777,7 @@
       "max_age": 10,
       "difficulty": "medium",
       "verification_mode": "lstm",
-      "model_class": 21,
+      "model_class": 23,
       "min_active_seconds": 120,
       "formerly": [],
       "default_points": 5
@@ -793,7 +793,7 @@
       "max_age": 8,
       "difficulty": "easy",
       "verification_mode": "lstm",
-      "model_class": 21,
+      "model_class": 23,
       "min_active_seconds": 60,
       "formerly": [],
       "default_points": 3

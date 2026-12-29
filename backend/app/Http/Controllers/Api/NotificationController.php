@@ -30,7 +30,7 @@ use Illuminate\Http\Request;
  *   switched on for that (EvidenceRouter); the parent can still undo it;
  * - check_carefully: the evidence is weak, its class probability, seconds
  *   of matching movement or scene change under the bands in the model
- *   config;
+ *   config, or what the phone counted looked more like another chore;
  * - looks_genuine: otherwise.
  *
  * A single-photo submission from before sessions keeps the priority it had,
@@ -168,7 +168,8 @@ class NotificationController extends Controller
             return 'approved';
         }
 
-        return self::weak($s->model_confidence, $s->active_seconds, $s->evidence['scene_change'] ?? null)
+        return isset($s->evidence['looked_more_like'])
+            || self::weak($s->model_confidence, $s->active_seconds, $s->evidence['scene_change'] ?? null)
             ? 'check_carefully'
             : 'looks_genuine';
     }

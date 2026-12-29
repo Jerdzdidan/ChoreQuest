@@ -74,9 +74,12 @@ abstract class ChoreDetector {
   /// doing a chore": the quest then goes to the parent.
   int? classFor(String choreKey);
 
+  /// The other way round: the catalogue key of the chore a class was learned
+  /// from; null for "not doing a chore" and for a class it does not have.
+  String? choreFor(int modelClass);
+
   /// Starts watching for the chore with this class. [alsoCounts] are the
-  /// classes that count as doing it too, because they look the same from the
-  /// child's head: drying a plate while washing up.
+  /// classes that count as doing it too, because they are a part of it.
   Future<void> start({required int targetClass, Set<int> alsoCounts = const {}});
 
   /// One camera frame, prepared as the model takes it (LS-3), at [at] into

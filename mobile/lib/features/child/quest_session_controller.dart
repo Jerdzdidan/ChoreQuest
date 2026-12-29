@@ -250,14 +250,30 @@ class QuestSessionController extends ChangeNotifier {
     if (session.mode == CheckMode.motion) await _watch();
   }
 
+  /// The model classes that count as this quest's chore: its own, and those
+  /// its settings name in also_counts.
+  Set<int> get _counting => {?_target, for (final key in session.gate.thresholds.alsoCounts) ?detector.classFor(key)};
+
+  /// The key of the chore a model class stands for, when it does not count as
+  /// this quest's; null otherwise.
+  String? _anotherChore(int? modelClass) =>
+      modelClass == null || _counting.contains(modelClass) ? null : detector.choreFor(modelClass);
+
   Future<void> _watch() async {
     await detector.start(
       targetClass: _target!,
-      alsoCounts: {for (final key in session.gate.thresholds.alsoCounts) ?detector.classFor(key)},
+      alsoCounts: _counting,
     );
     _signals = detector.signals.listen((signal) {
       if (_disposed) return;
-      if (session.gate.matches(signal)) _tips.matched(signal.at);
+      if (session.gate.matches(signal)) {
+        _tips.matched(signal.at);
+      } else {
+        final top = signal.topClass;
+        _tips.missed(
+          another: signal.activity >= session.gate.thresholds.minActivity && _anotherChore(top) != null ? top : null,
+        );
+      }
       session.signal(signal);
     });
     await camera.startFrames(_onFrame);
@@ -337,10 +353,13 @@ class QuestSessionController extends ChangeNotifier {
     session.send();
     _changed();
 
+    final watched = _target == null ? null : detector.choreFor(_target!);
     final evidence = buildEvidence(
       session: session,
       choreKey: assignment.chore.key,
       modelVersion: detector.version,
+      watchedAs: watched == assignment.chore.key ? null : watched,
+      lookedMoreLike: _anotherChore(session.gate.lookedLike),
       camera: camera.label,
       sceneChangeScore: await _sceneChange(),
       meanModelMs: detector.meanModelMs,

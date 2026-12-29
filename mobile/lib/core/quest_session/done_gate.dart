@@ -53,10 +53,10 @@ class GateThresholds {
   /// one of these, such as kitchen for a dish chore.
   final List<String> rooms;
 
-  /// The chores, by key, that count as doing this one: what a child does
-  /// along the way, or what looks the same from their head, such as drying
-  /// a plate while washing up. Their probability is added to the chore's own
-  /// before the gate sees it.
+  /// The chores, by key, that count as doing this one because they are a
+  /// real part of it, not because they look the same: that let washing a mug
+  /// pass for washing the fruit. Their probability is added to the chore's
+  /// own before the gate sees it.
   final List<String> alsoCounts;
 
   /// The model's [probability] that this is the chore, put right for a child
@@ -116,6 +116,7 @@ class DoneGate {
   var _probabilityMax = 0.0;
   Duration _lastAt = Duration.zero;
   final _timeline = <(int, double)>[];
+  final _tops = <int, int>{};
 
   bool get movementSeen => _firstMovement != null;
   bool get doneAvailable => _doneAt != null;
@@ -129,6 +130,19 @@ class DoneGate {
 
   double? get meanProbability => _signals == 0 ? null : _probabilitySum / _signals;
   double? get maxProbability => _signals == 0 ? null : _probabilityMax;
+
+  /// The model class that was most often the top guess in the moments that
+  /// counted; null before any, or when the detector does not say. It can be
+  /// another chore's: the gate asks how likely the assigned chore is, not
+  /// whether another is likelier, so a mug washed for "wash the fruit" can
+  /// count, and this is what tells the parent (QA, 28 December 2026).
+  int? get lookedLike {
+    int? most;
+    for (final top in _tops.keys) {
+      if (most == null || _tops[top]! > _tops[most]!) most = top;
+    }
+    return most;
+  }
 
   /// The session so far, by the detector's own clock.
   Duration get lastSignalAt => _lastAt;
@@ -150,6 +164,7 @@ class DoneGate {
   List<GateEvent> feed(DetectorSignal signal) {
     _record(signal);
     if (!matches(signal)) return const [];
+    if (signal.topClass case final top?) _tops[top] = (_tops[top] ?? 0) + 1;
 
     final events = <GateEvent>[];
     if (_firstMovement == null) {

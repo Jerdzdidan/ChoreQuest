@@ -284,6 +284,10 @@ class LstmDetector implements ChoreDetector {
   }
 
   @override
+  String? choreFor(int modelClass) =>
+      modelClass < 0 || modelClass >= card.classes.length || modelClass == card.otherClass ? null : card.classes[modelClass];
+
+  @override
   Future<void> start({required int targetClass, Set<int> alsoCounts = const {}}) async {
     _target = targetClass;
     _alsoCounts = alsoCounts;

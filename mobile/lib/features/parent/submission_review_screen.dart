@@ -498,10 +498,12 @@ class EvidencePanel extends StatelessWidget {
         if (probability != null) ...[
           const SizedBox(height: 6),
           _Bar(label: 'Looked like ${s.choreName ?? 'the chore'}', value: probability),
+          if (e?.watchedAs case final other?)
+            Text('The phone can\'t tell this chore from "${wordsOfKey(other)}".', style: text.bodySmall),
         ],
         if (scene != null) ...[
           const SizedBox(height: 6),
-          _Bar(label: 'Changed between Before and After', value: scene.clamp(0, 1).toDouble()),
+          _Bar(label: 'How different the two photos look', value: scene.clamp(0, 1).toDouble()),
         ],
         if (flags.isNotEmpty) ...[
           const SizedBox(height: 10),
@@ -537,10 +539,12 @@ List<String> evidenceFlags(Submission s) {
   final e = s.evidence;
   if (e == null) return const [];
   return [
+    if (e.lookedMoreLike case final other?) 'Looked more like "${wordsOfKey(other)}"',
     if (e.cameraFlipped) 'Camera was flipped',
     // A manual session says so in its banner; a watched one says it here.
     if (e.noStrap && s.mode != SessionMode.manual) 'The phone was held, not strapped on',
-    if ((e.sessionSeconds ?? 60) < 60) 'Very short session',
+    // A watched one always lasts the chore's own least time of real work.
+    if (s.mode == SessionMode.manual && (e.sessionSeconds ?? 60) < 60) 'Very short session',
     if (e.cameraFallback) "The third-party camera wasn't connected",
     if (e.sceneFits == false) "The room doesn't look like this chore's place",
   ];

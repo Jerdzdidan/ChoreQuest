@@ -11,4 +11,8 @@ String formatMinutes(int minutes) {
 /// 0.85 as "85%".
 String formatPercent(double value) => '${(value * 100).round()}%';
 
+/// A chore's catalogue key as words: "Wash the dishes" for wash_the_dishes.
+String wordsOfKey(String key) =>
+    key.isEmpty ? key : '${key[0].toUpperCase()}${key.substring(1).replaceAll('_', ' ')}';
+
 String pointsLabel(int points) => points == 1 ? '1 point' : '$points points';

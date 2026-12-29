@@ -18,9 +18,9 @@ namespace App\Domain\Verification;
  * - the evidence is strong: class probability, seconds of matching
  *   movement and scene change are each measured and at or over their
  *   bands, the same bands under which a parent sees "Check carefully";
- * - nothing else is in doubt: no doubt flag below, the room fitted where
- *   the phone could tell, and no more matching seconds than the session
- *   lasted.
+ * - nothing else is in doubt: no doubt flag below, what the phone counted
+ *   did not look more like another chore, the room fitted where the phone
+ *   could tell, and no more matching seconds than the session lasted.
  *
  * Anything else waits for a parent, as every session did before. It never
  * sends a session back by itself: weak evidence is a reason for a person
@@ -73,7 +73,7 @@ final class EvidenceRouter
             }
         }
 
-        if (($evidence['scene_fits'] ?? null) === false) {
+        if (isset($evidence['looked_more_like']) || ($evidence['scene_fits'] ?? null) === false) {
             return Routing::PENDING_REVIEW;
         }
 

@@ -403,6 +403,7 @@ class _SessionBar extends StatelessWidget {
   String? get _hint => switch (controller.tip) {
         null => null,
         WatchTip.tooDark => "It's dark here. Can you turn on a light?",
+        WatchTip.anotherChore => 'That looks like another chore. Your quest is "${controller.assignment.chore.name}".',
         WatchTip.showHands => controller.strapped
             ? 'Tilt the phone down a little so it sees your hands.'
             : 'Point the phone at your hands while you work.',

@@ -23,6 +23,11 @@ final class Evidence
         'mode' => 'mode',
         'model_version' => 'string',
         'chore_key' => 'string',
+        // The chore whose class the model watched this one by, when it has
+        // none of its own; and another chore that the moments the phone
+        // counted looked more like (QA, 28 December 2026).
+        'watched_as' => 'string',
+        'looked_more_like' => 'string',
         'session_seconds' => 'int',
         'active_seconds' => 'int',
         'mean_probability' => 'probability',

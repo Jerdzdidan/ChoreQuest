@@ -11,6 +11,7 @@ import '../../core/quest_session/frame_prep.dart';
 import '../../core/quest_session/lstm_detector.dart';
 import '../../core/quest_session/model_config.dart';
 import '../../core/quest_session/tflite_models.dart';
+import '../../shared/format.dart';
 import 'quest_session_providers.dart';
 
 /// In test builds only: what the movement model makes of the camera right
@@ -186,7 +187,7 @@ class _ModelLiveScreenState extends ConsumerState<ModelLiveScreen> {
             initialValue: _chore,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Watch for'),
-            items: [for (final key in _chores) DropdownMenuItem(value: key, child: Text(_words(key)))],
+            items: [for (final key in _chores) DropdownMenuItem(value: key, child: Text(wordsOfKey(key)))],
             onChanged: (key) {
               if (key != null) _watchFor(key);
             },
@@ -213,7 +214,7 @@ class _ModelLiveScreenState extends ConsumerState<ModelLiveScreen> {
           'activity ${_percent(signal.activity)} of ${_percent(limits.minActivity)} · '
           'movement ${(signal.movement ?? 0).toStringAsFixed(3)} of ${limits.minMovement.toStringAsFixed(3)}'
           '${limits.choreMustLead && signal.targetLeads == false ? ' · something else leads' : ''}'),
-      if (limits.alsoCounts.isNotEmpty) Text('Also counts: ${limits.alsoCounts.map(_words).join(', ')}'),
+      if (limits.alsoCounts.isNotEmpty) Text('Also counts: ${limits.alsoCounts.map(wordsOfKey).join(', ')}'),
       const SizedBox(height: 8),
       LinearProgressIndicator(value: gate.progress, minHeight: 10),
       const SizedBox(height: 4),
@@ -227,7 +228,7 @@ class _ModelLiveScreenState extends ConsumerState<ModelLiveScreen> {
           padding: const EdgeInsets.only(top: 8),
           child: Row(
             children: [
-              Expanded(child: Text(i == _card.otherClass ? 'Not a chore' : _words(_card.classes[i]))),
+              Expanded(child: Text(i == _card.otherClass ? 'Not a chore' : wordsOfKey(_card.classes[i]))),
               SizedBox(width: 120, child: LinearProgressIndicator(value: chances[i].clamp(0, 1), minHeight: 8)),
               SizedBox(width: 52, child: Text(_percent(chances[i]), textAlign: TextAlign.end)),
             ],
@@ -241,5 +242,3 @@ class _ModelLiveScreenState extends ConsumerState<ModelLiveScreen> {
 }
 
 String _percent(double share) => '${(share * 100).round()}%';
-
-String _words(String key) => '${key[0].toUpperCase()}${key.substring(1).replaceAll('_', ' ')}';

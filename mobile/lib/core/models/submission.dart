@@ -46,6 +46,13 @@ class SessionEvidence {
   int? get sessionSeconds => _int('session_seconds');
   int? get activeSeconds => _int('active_seconds');
   double? get meanProbability => _double('mean_probability');
+
+  /// The key of the chore whose movements the phone watched for, when this
+  /// chore shares another's and the phone cannot tell the two apart.
+  String? get watchedAs => _json['watched_as'] as String?;
+
+  /// The key of another chore that what the phone counted looked more like.
+  String? get lookedMoreLike => _json['looked_more_like'] as String?;
   double? get sceneChange => _double('scene_change');
   bool? get sceneFits => _json['scene_fits'] as bool?;
 

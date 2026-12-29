@@ -34,12 +34,18 @@ double? sceneChange(List<double>? before, List<double>? after) {
 /// [strapped] false (the phone was held) is sent as no_strap, with the
 /// model's figures beside it.
 ///
+/// [watchedAs] is the chore whose class the model watched this one by, when
+/// it is not its own; [lookedMoreLike] another chore that the moments that
+/// counted looked more like, when there was one.
+///
 /// The server keeps only these keys (App\Domain\Verification\Evidence).
 Map<String, Object?> buildEvidence({
   required QuestSession session,
   required String? choreKey,
   required String? modelVersion,
   required String camera,
+  String? watchedAs,
+  String? lookedMoreLike,
   double? sceneChangeScore,
   bool? sceneFits,
   int? meanModelMs,
@@ -63,6 +69,8 @@ Map<String, Object?> buildEvidence({
     'session_seconds': seconds,
     if (motion) ...{
       'model_version': modelVersion,
+      'watched_as': watchedAs,
+      'looked_more_like': lookedMoreLike,
       'active_seconds': active,
       'mean_probability': _rounded(gate.meanProbability),
       'max_probability': _rounded(gate.maxProbability),

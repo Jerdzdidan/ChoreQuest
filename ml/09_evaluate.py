@@ -46,20 +46,29 @@ Does Done appear at the right time? (your own clips: the in-domain ones; the
 public ones only if you have none yet, and the file says so)
     done_timing.csv             per chore, at the thresholds the server serves
                                 now (backend/resources/model_config.json): how
-                                often Done appears during idle or play, how
-                                often while a different chore is done, how
+                                often Done appears within two minutes (or twice
+                                the chore's minimum, if longer) of idling or
+                                play, how often while a different chore is done,
+                                and while the one is done that it takes for this
+                                one most (look_alike, pipeline.look_alike:
+                                washing the dishes for washing the fruit), how
                                 often it fails to appear in real work (not
                                 within --within seconds of the chore's
-                                minimum), median seconds until Done; work
-                                sessions shorter than the minimum, which no
-                                detector could finish, are counted apart. A
+                                minimum), median seconds until Done. A home
+                                with too little footage for a session is played
+                                again from the start until there is enough
+                                (pipeline.sessions), so every home counts. Then
+                                the note the parent gets with a session that
+                                reached Done but looked more like another
+                                chore: how often a different chore gets it, as
+                                it should, and how often the real work does. A
                                 chore that shares another's class (watched_as)
                                 is measured on that class's sessions
 
 Which chores is it good enough for? (only with --watch-rule. QA of 16 December:
 the phone watches only the chores that are sure to be detected. That was read as
 an F1 of at least 0.60 for the model's top guess, out of six classes. Out of
-twenty-three, and for a phone that was told which chore to look for, the same
+over twenty, and for a phone that was told which chore to look for, the same
 bar is put to phone_margin in detection_per_chore.csv: 0.60 means it finds at
 least six in ten of the chore's moments, and more for every mistake it makes)
     model_config.json           every chore that falls under it gets
@@ -98,7 +107,6 @@ import numpy as np
 import pipeline as p
 
 BINS = 15
-IDLE_SESSION = 600
 
 
 def write_csv(name, header, rows):
@@ -214,35 +222,42 @@ def done_timing(test, parts, temporal, keys, classes, chores, config, within):
         return [p.session_arrays(p.session_signals([parts[c["clip"]] for c in s if c["clip"] in parts], temporal))
                 for s in group]
 
-    idle = [s for s in arrays(p.sessions(clips, "other", IDLE_SESSION)) if len(s[0])]
-    working = {k: [s for s in arrays(p.sessions(clips, k, 120)) if len(s[0])] for k in keys[:-1]}
-    rows = []
+    rows, made = [], {}
     for key, learned_from in classes.items():
         t = p.thresholds_for(config, key, chores[key].get("min_active_seconds"))
         target = p.counted(keys, classes, key, t["also_counts"])
-        grouped = p.sessions(clips, learned_from, t["min_seconds"] + within + 30)
-        long_enough = p.reachable(grouped, t["min_seconds"])
-        work = [s for s in arrays(long_enough) if len(s[0])]
-        elsewhere = [s for i, k in enumerate(keys[:-1]) if i not in target for s in working[k]]
+        work = [s for s in arrays(p.sessions(clips, learned_from, t["min_seconds"] + within + 30)) if len(s[0])]
+        each = p.sessions_of_each(clips, keys, t["min_seconds"], arrays, made)
+        idle = each["other"]
+        others = [k for i, k in enumerate(keys[:-1]) if i not in target]
 
         done = lambda session: p.done_at(session, target, t)
+        # What the parent is told of a session with Done: it looked more like another chore.
+        noted = lambda session, at: p.looked_like(session, target, t, at) not in (*target, len(keys) - 1)
+        percent = lambda count, total: round(100 * count / total, 1) if total else ""
         false = sum(done(s) is not None for s in idle)
-        wrong = sum(done(s) is not None for s in elsewhere)
+        elsewhere = [[(s, done(s)) for s in each[k]] for k in others]
+        reached = [[at is not None for _, at in group] for group in elsewhere]
+        wrong = [(s, at) for group in elsewhere for s, at in group if at is not None]
+        worst = p.look_alike(reached)
+        alike = reached[worst[0]] if worst else []
         times = [done(s) for s in work]
         missed = sum(1 for x in times if x is None or x > t["min_seconds"] + within)
-        finished = [x for x in times if x is not None]
+        finished = [(s, x) for s, x in zip(work, times) if x is not None]
         rows.append((key, learned_from, " ".join(t["also_counts"]), t["min_probability"], t["min_activity"],
-                     t["min_seconds"], t["chore_must_lead"], len(idle),
-                     round(100 * false / len(idle), 1) if idle else "", len(elsewhere),
-                     round(100 * wrong / len(elsewhere), 1) if elsewhere else "", len(work),
-                     len(grouped) - len(long_enough),
-                     round(100 * missed / len(work), 1) if work else "",
-                     round(float(np.median(finished)), 1) if finished else ""))
+                     t["min_seconds"], t["chore_must_lead"], len(idle), percent(false, len(idle)),
+                     sum(map(len, reached)), percent(len(wrong), sum(map(len, reached))),
+                     others[worst[0]] if any(alike) else "", len(alike), percent(sum(alike), len(alike)),
+                     len(work), percent(missed, len(work)),
+                     round(float(np.median([x for _, x in finished])), 1) if finished else "",
+                     percent(sum(noted(s, at) for s, at in wrong), len(wrong)),
+                     percent(sum(noted(s, at) for s, at in finished), len(finished))))
     write_csv("done_timing.csv", ["chore", "class", "also_counts", "min_probability", "min_activity", "min_seconds",
                                   "chore_must_lead", "idle_sessions", "idle_false_trigger_pct",
                                   "other_chore_sessions", "other_chore_trigger_pct",
-                                  "work_sessions", "work_sessions_too_short",
-                                  "work_miss_pct", "median_seconds_to_done"], rows)
+                                  "look_alike", "look_alike_sessions", "look_alike_trigger_pct",
+                                  "work_sessions", "work_miss_pct", "median_seconds_to_done",
+                                  "other_chore_noted_pct", "work_noted_pct"], rows)
     return note
 
 

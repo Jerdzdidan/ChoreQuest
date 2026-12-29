@@ -350,9 +350,9 @@ def thresholds_for(config, chore_key, catalogue_min_seconds):
 
 def counted(keys, classes, chore_key, also_counts=()):
     """Which outputs count as doing a chore: its own class first, then those
-    of the chores its config names in also_counts (what a child does along
-    the way, or what looks the same from their head). keys: class_keys;
-    classes: class_of. A chore the model does not know adds nothing."""
+    of the chores its config names in also_counts (a real part of the chore,
+    not one that only looks the same). keys: class_keys; classes: class_of. A
+    chore the model does not know adds nothing."""
     out = [keys.index(classes[chore_key])]
     for key in also_counts:
         if key in classes and keys.index(classes[key]) not in out:
@@ -723,39 +723,34 @@ def clip_frames(clip, size):
     return np.stack([prepare(f, size) for f in frames]) if len(frames) else np.zeros((0, size, size, 3), np.float32)
 
 
-def sessions(clips, label, longest):
-    """A household's clips of one label, joined end to end into sessions of
-    up to `longest` seconds: public clips are a few seconds each, and a quest
-    session lasts minutes."""
+def sessions(clips, label, seconds):
+    """Sessions of this many seconds, each a household's clips of one label
+    joined end to end: public clips are a few seconds each, and a quest session
+    lasts minutes. A home's last one is filled up from its first clips, so that
+    every home has one, however little it filmed: it says what the phone would
+    do if the child kept at it like that. Only a home with less than one window
+    of the model is left out."""
     by_home = {}
     for clip in clips:
         if clip["label"] == label:
             by_home.setdefault(clip["household"], []).append(clip)
     out = []
     for home in sorted(by_home):
-        current, length = [], 0.0
-        for clip in by_home[home]:
-            current.append(clip)
-            length += clip_seconds(clip)
-            if length >= longest:
+        own, used, current, length = by_home[home], 0, [], 0.0
+        if sum(map(clip_seconds, own)) < WINDOW / FPS:
+            continue
+        while used < len(own) or current:
+            current.append(own[used % len(own)])
+            length += clip_seconds(current[-1])
+            used += 1
+            if length >= seconds:
                 out.append(current)
                 current, length = [], 0.0
-        if current:
-            out.append(current)
     return out
 
 
 def clip_seconds(clip):
     return float(clip["end"]) - float(clip["start"])
-
-
-def reachable(work_sessions, min_seconds):
-    """The work sessions in which a perfect detector could show Done: the
-    first signal comes about a second in, so a session needs min_seconds
-    and one more. A home's public clips of one chore can add up to less, and
-    a session Done could never appear in says nothing about the model, so
-    the Done-timing numbers (07, 09) leave it out and count it."""
-    return [s for s in work_sessions if sum(clip_seconds(c) for c in s) >= min_seconds + 1]
 
 
 def session_signals(parts, temporal):
@@ -858,6 +853,42 @@ def done_at(session, target, settings):
     outputs are target (counted), at its settings (thresholds_for); None if
     never."""
     return fast_done_time(session[0], counting(session, target, settings), settings["min_seconds"], settings["gap_seconds"])
+
+
+def sessions_of_each(clips, keys, min_seconds, arrays, made):
+    """Per class, "other" too, the sessions over which the gate of a chore with
+    these min_seconds must stay shut unless they are its own: two minutes, or
+    twice that minimum where it is longer (reading takes two minutes itself).
+    arrays turns sessions into session_arrays; made, a dict, keeps them between
+    calls."""
+    seconds = max(120, 2 * min_seconds)
+    if seconds not in made:
+        made[seconds] = {key: [s for s in arrays(sessions(clips, key, seconds)) if len(s[0])] for key in keys}
+    return made[seconds]
+
+
+def looked_like(session, target, settings, until):
+    """The class most often the top guess among a session's moments that counted
+    up to a time (DoneGate.lookedLike in the app): what the parent is told when
+    it is another chore's."""
+    counts = counting(session, target, settings) & (session[0] <= until)
+    return int(np.bincount(session[1][counts].argmax(axis=1)).argmax())
+
+
+def look_alike(done, shared=10):
+    """Of the other chores, the one that shows Done for this one most often.
+    done: per other chore, a list with True for each session that showed it. A
+    chore's share is blended with that of all of them, as if shared sessions
+    more had gone that way: the highest of twenty shares from a few sessions
+    each is mostly chance. (its index in done, its blended share, the share of
+    all of them); None when there is no session."""
+    every = [x for sessions in done for x in sessions]
+    if not every:
+        return None
+    mean = sum(every) / len(every)
+    blended = [(sum(x) + shared * mean) / (len(x) + shared) if x else 0.0 for x in done]
+    worst = int(np.argmax(blended))
+    return worst, blended[worst], mean
 
 
 def converter_for(model, shape, tf):

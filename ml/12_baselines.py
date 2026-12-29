@@ -40,7 +40,8 @@ KINETICS = {
     "load_the_washing_machine": ["doing laundry"],
     "clean_your_shoes": ["cleaning shoes", "shining shoes"],
     "water_the_plants": ["watering plants"],
-    "read_a_book": ["reading book", "writing"],
+    "read_a_book": ["reading book"],
+    "do_your_homework": ["writing"],
 }
 
 
@@ -108,13 +109,18 @@ def main():
 
     # Done timing over sessions of whole clips, from the signals above.
     own = [c for c in test if c["domain"] == "own" and c["clip"] in signals] or [c for c in test if c["clip"] in signals]
-    rows = []
-    idle = [p.session_arrays([s for c in group for s in signals[c["clip"]]]) for group in p.sessions(own, "other", 600)]
+
+    def arrays(group):
+        # One signal a second, on through a session's clips.
+        return [p.session_arrays([(second, *s[1:]) for second, s in enumerate(s for c in session for s in signals[c["clip"]])])
+                for session in group]
+
+    rows, made = [], {}
     for key in keys[:-1]:
         t = p.thresholds_for(config, key, chores[key].get("min_active_seconds"))
         target = p.counted(keys, classes, key, t["also_counts"])
-        work = [p.session_arrays([s for c in group for s in signals[c["clip"]]])
-                for group in p.sessions(own, key, t["min_seconds"] + args.within + 30)]
+        work = arrays(p.sessions(own, key, t["min_seconds"] + args.within + 30))
+        idle = p.sessions_of_each(own, keys, t["min_seconds"], arrays, made)["other"]
 
         def done(session):
             return p.done_at(session, target, t) if len(session[0]) else None

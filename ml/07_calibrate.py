@@ -11,42 +11,56 @@ prepared as the phone prepares them, one signal about every second.
    validation log-loss. 08 builds it into temporal.tflite.
 
 2. The odds. The model learned with every chore about equally often, one window in
-   twenty-six, so on its own it asks for strong evidence before it names one.
+   twenty-eight, so on its own it asks for strong evidence before it names one.
    On the phone the question is another: this child was told to do this chore, so
    is this it? By Bayes' rule the chore's odds are then those the model gives
    times one number, assigned_odds. It is chosen like the temperature, to
    minimise the validation log-loss, now of that question, for a child who is at
    the chore half of the time (pipeline.even_odds), over all chores together.
-   A chore that was one window in twenty-six should come out near 25. The Done
+   A chore that was one window in twenty-eight should come out near 27. The Done
    gate and the parent's evidence both use the probability after this, so 0.6
    means more likely this chore than not.
 
 3. Thresholds, for every movement-checked chore. One that shares another's class
    (watched_as in the manifest) is measured on that class's sessions, with its
    own minimum seconds. The chores its entry in the config lists under
-   also_counts are what a child does along the way or what looks the same from
-   their head; their probability is added to the chore's own, here as on the
-   phone (pipeline.counted). That list is set by hand and left alone here.
+   also_counts, if any, are a real part of it; their probability is added to the
+   chore's own, here as on the phone (pipeline.counted). That list is set by hand
+   and left alone here.
    A household's clips of one label are joined into sessions, and each session is
    played through the Done gate (pipeline.DoneGate, the app's own rule) for
-   every pair of min_probability and min_activity on a grid:
+   every pair of min_probability and min_activity on a grid. Every home counts:
+   one with too little footage for a session is played again from the start until
+   there is enough (pipeline.sessions). Until 28 December 2026 a session was as
+   long as its clips. Two in five of the wrong-chore ones were too short for Done
+   to show at all, which flattered these rates, and some chores had two or three
+   of their own to go by. Limits chosen on full ones did better in homes left out
+   of the choosing, in 44 tries of 50 with a first model.
    - idle false triggers: of the "other" sessions (idle, walking, talking,
-     playing, on the phone, up to 10 minutes each), how many would have shown
-     Done for this chore. Meant to stay under --idle-rate (5 percent).
+     playing, on the phone), how many would have shown Done for this chore within
+     two minutes, or twice its minimum where that is longer. Meant to stay under
+     --idle-rate (5 percent).
    - wrong-chore triggers: of the sessions of every other chore, those that
-     count as this one left out, how many would have shown Done. Meant to stay
-     under --wrong-rate (10 percent): a child sweeping is not washing the dishes.
+     count as this one left out, how many would have shown Done in the same
+     time. Meant to stay under --wrong-rate (10 percent): a child sweeping is not
+     washing the dishes.
+   - the look-alike: the same for the one other chore that would have shown it
+     most often. A mean over twenty chores hides it: with washing the dishes let
+     through four times in five, "wash the fruit" still showed Done in only one
+     wrong session of ten, and a mug passed for fruit (QA, 28 December 2026).
+     Each chore's share is blended with that of all of them, as if
+     --shared-sessions more had gone that way, since the highest of twenty
+     shares from a few sessions each is mostly chance.
    - work hits: of this chore's sessions, how many showed Done no later than
      --within seconds after a perfect detector could have (the chore's minimum
-     seconds of movement). A session shorter than that minimum, which a
-     perfect detector could not finish either, is left out and counted
-     (pipeline.reachable): public clips are a few seconds each.
-   The pair with the best sum of hits and margin is chosen, every point over
-   either rate taking five points off that sum (OVER). The margin is the share
-   of the chore's own moments that count, less the share of all others that do
-   (phone_margin in 09): with a handful of sessions many pairs hit equally
-   often, and the hundreds of moments tell which of them makes the fewest
-   mistakes. The rates are a price and not a wall because with a few dozen
+     seconds of movement).
+   The pair with the best sum of hits and margin, less the look-alike's share,
+   is chosen, every point over either rate taking five points off that (OVER):
+   showing Done for the look-alike costs what missing the work does. The margin
+   is the share of the chore's own moments that count, less the share of all
+   others that do (phone_margin in 09): with a handful of sessions many pairs
+   hit equally often, and the hundreds of moments tell which of them makes the
+   fewest mistakes. The rates are a price and not a wall because with a few dozen
    idle sessions one of them is three points: a wall would turn on that one.
    Picked on half of the homes and scored on the other half, the price finds
    more of the work than the wall does, for half a point more false triggers.
@@ -81,7 +95,6 @@ import pipeline as p
 
 PROBABILITIES = np.round(np.arange(0.30, 0.951, 0.05), 2)
 ACTIVITIES = np.round(np.arange(0.10, 0.801, 0.10), 2)
-IDLE_SESSION = 600  # seconds: the longest an alarm rings
 WORK_TARGET = 0.90  # the plan's target: Done in at least 90 percent of real work
 OVER = 5.0  # points of work missed that one point over the rates counts as
 
@@ -130,31 +143,34 @@ def seen_by_gate(target, sessions, settings):
              p.counting(session, target, others)) for session in sessions]
 
 
-def rates(positive, idle, wrong, gate_settings, within):
+def rates(positive, idle, wrong, gate_settings, within, shared):
     """For one pair of thresholds, over sessions from seen_by_gate: the share
-    of idle and of wrong-chore sessions that would show Done, the work hit
-    rate, and the median seconds to Done."""
+    of idle and of wrong-chore sessions that would show Done, that of the
+    look-alike (pipeline.look_alike), the work hit rate, and the median seconds
+    to Done. wrong: a list of sessions per other chore."""
     min_probability, min_activity, min_seconds, gap = gate_settings
 
     def done(session):
         times, probability, activity, may = session
         return p.fast_done_time(times, may & (probability >= min_probability) & (activity >= min_activity), min_seconds, gap)
 
-    triggered = lambda group: sum(done(s) is not None for s in group) / len(group) if group else None
+    reached = lambda group: [done(s) is not None for s in group]
+    _, alike, all_wrong = p.look_alike([reached(group) for group in wrong], shared) or (None, None, None)
     times = [done(s) for s in positive]
     hits = [t for t in times if t is not None and t <= min_seconds + within]
     finished = [t for t in times if t is not None]
-    return (triggered(idle), triggered(wrong), len(hits) / len(positive) if positive else None,
+    return (float(np.mean(reached(idle))) if idle else None, all_wrong, alike, len(hits) / len(positive) if positive else None,
             float(np.median(finished)) if finished else None)
 
 
-def grid_of(positive, idle, wrong, min_seconds, gap, within):
+def grid_of(positive, idle, wrong, min_seconds, gap, within, shared):
     """rates() for every pair on the grid: arrays (probabilities, activities)
-    of the idle rate, the wrong-chore rate and the hit rate, and the medians."""
-    cells = [[rates(positive, idle, wrong, (probability, activity, min_seconds, gap), within)
+    of the idle rate, the wrong-chore rate, the look-alike's rate and the hit
+    rate, and the medians."""
+    cells = [[rates(positive, idle, wrong, (probability, activity, min_seconds, gap), within, shared)
               for activity in ACTIVITIES] for probability in PROBABILITIES]
     pick = lambda i: np.array([[np.nan if cell[i] is None else cell[i] for cell in row] for row in cells], float)
-    return tuple(pick(i) for i in range(4))
+    return tuple(pick(i) for i in range(5))
 
 
 def margins_of(target, moments, labels, other, settings):
@@ -171,12 +187,12 @@ def margins_of(target, moments, labels, other, settings):
                       for activity in ACTIVITIES] for probability in PROBABILITIES])
 
 
-def choose(good, idle, wrong, idle_rate, wrong_rate):
-    """The place on the grid where good (hits and margin together), less what it
-    is over the rates, is highest, and whether it is under both. On a tie, the
-    stricter pair."""
+def choose(good, idle, wrong, alike, idle_rate, wrong_rate):
+    """The place on the grid where good (hits and margin together), less the
+    look-alike's share and what it is over the rates, is highest, and whether it
+    is under both. On a tie, the stricter pair."""
     over = np.maximum(np.nan_to_num(idle) - idle_rate, 0) + np.maximum(np.nan_to_num(wrong) - wrong_rate, 0)
-    worth = good - OVER * over
+    worth = good - np.nan_to_num(alike) - OVER * over
     _, _, i, j = max((round(float(worth[i, j]), 6), i + j, i, j) for i, j in np.ndindex(worth.shape))
     return (i, j), bool(over[i, j] <= 1e-9)
 
@@ -261,66 +277,61 @@ def main():
                 for session in group]
 
     # 3. Thresholds, per chore.
-    nothing = [s for s in signals_of(p.sessions(val, "other", IDLE_SESSION)) if len(s[0])]
-    # Every chore's sessions, two minutes at most: another chore's gate must
-    # stay shut over them.
-    working = {key: [s for s in signals_of(p.sessions(val, key, 120)) if len(s[0])] for key in keys[:-1]}
-    if not nothing:
+    if not p.sessions(val, "other", 120):
         p.fail('no "other" sessions in the validation split to measure idle false triggers on')
     moments = np.arange(len(window_labels)), window_says, np.concatenate(window_activity), np.concatenate(window_movement)
-    measured, played = {}, {}
+    measured, played, made = {}, {}, {}
     for key, learned_from in classes.items():
         settings = p.thresholds_for(config, key, chores[key].get("min_active_seconds"))
         min_seconds, gap = settings["min_seconds"], settings["gap_seconds"]
         target = p.counted(keys, classes, key, settings["also_counts"])
-        work = p.sessions(val, learned_from, min_seconds + args.within + 30)
-        long_enough = p.reachable(work, min_seconds)
-        short = [] if len(long_enough) == len(work) else [f"{len(work) - len(long_enough)} too short for Done left out"]
-        positive = seen_by_gate(target, [s for s in signals_of(long_enough) if len(s[0])], settings)
-        idle = seen_by_gate(target, nothing, settings)
-        wrong = seen_by_gate(target, [s for i, k in enumerate(keys[:-1]) if i not in target for s in working[k]], settings)
-        measured[key] = (grid_of(positive, idle, wrong, min_seconds, gap, args.within),
-                         margins_of(target, moments, window_labels, len(keys) - 1, settings), len(positive), short)
+        work = signals_of(p.sessions(val, learned_from, min_seconds + args.within + 30))
+        positive = seen_by_gate(target, [s for s in work if len(s[0])], settings)
+        each = p.sessions_of_each(val, keys, min_seconds, signals_of, made)
+        idle = seen_by_gate(target, each["other"], settings)
+        wrong = [seen_by_gate(target, each[k], settings) for i, k in enumerate(keys[:-1]) if i not in target]
+        measured[key] = (grid_of(positive, idle, wrong, min_seconds, gap, args.within, args.shared_sessions),
+                         margins_of(target, moments, window_labels, len(keys) - 1, settings), len(positive), len(idle))
         if key == learned_from:
-            played[key] = positive, idle + wrong, min_seconds, gap
+            played[key] = positive, idle + sum(wrong, []), min_seconds, gap
 
     # What works for all chores together: each class counts once.
-    own = [(grid, margin) for key, (grid, margin, sessions, _) in measured.items() if classes[key] == key and sessions]
+    own = [(grid, margin) for key, (grid, margin, sessions, *_) in measured.items() if classes[key] == key and sessions]
     if not own:
         p.fail("no chore has a validation session long enough for Done")
-    everyone = [np.nanmean([grid[i] for grid, _ in own], axis=0) for i in range(3)]
-    shared, _ = choose(everyone[2] + np.mean([margin for _, margin in own], axis=0), everyone[0], everyone[1],
+    everyone = [np.nanmean([grid[i] for grid, _ in own], axis=0) for i in range(4)]
+    shared, _ = choose(everyone[3] + np.mean([margin for _, margin in own], axis=0), *everyone[:3],
                        args.idle_rate, args.wrong_rate)
     defaults = {"min_probability": float(PROBABILITIES[shared[0]]), "min_activity": float(ACTIVITIES[shared[1]])}
 
     chosen, table = {}, []
-    for key, (grid, margin, sessions, short) in measured.items():
-        idle, wrong, hits, median = grid
-        blended = everyone[2] if not sessions else (
-            (sessions * hits + args.shared_sessions * everyone[2]) / (sessions + args.shared_sessions))
-        at, safe = choose(blended + margin, idle, wrong, args.idle_rate, args.wrong_rate)
+    for key, (grid, margin, sessions, idling) in measured.items():
+        idle, wrong, alike, hits, median = grid
+        blended = everyone[3] if not sessions else (
+            (sessions * hits + args.shared_sessions * everyone[3]) / (sessions + args.shared_sessions))
+        at, safe = choose(blended + margin, idle, wrong, alike, args.idle_rate, args.wrong_rate)
         pair = {"min_probability": float(PROBABILITIES[at[0]]), "min_activity": float(ACTIVITIES[at[1]])}
         if pair != defaults:
             chosen[key] = pair
         value = lambda array: None if np.isnan(array[at]) else float(array[at])
-        notes = short + ([] if safe else ["over a rate"]) + ([] if sessions else ["no sessions of its own"])
+        notes = ([] if safe else ["over a rate"]) + ([] if sessions else ["no sessions of its own"])
         if sessions and value(hits) < WORK_TARGET:
             notes.append(f"misses over {1 - WORK_TARGET:.0%} of real work")
-        table.append((key, *pair.values(), value(idle), value(wrong), value(hits), value(median), sessions,
-                      len(nothing), "; ".join(notes)))
+        table.append((key, *pair.values(), value(idle), value(wrong), value(alike), value(hits), value(median), sessions,
+                      idling, "; ".join(notes)))
 
-    print(f"\n{'chore':30} {'prob':>5} {'act':>5} {'idle':>6} {'wrong':>6} {'miss':>6} {'median':>7} {'work':>5} {'idle':>5}")
-    print(f"{'':30} {'':>5} {'':>5} {'Done%':>6} {'Done%':>6} {'%':>6} {'s':>7} {'sess':>5} {'sess':>5}")
-    for key, probability, activity, idle, wrong, hit, median, n_pos, n_neg, note in table:
+    print(f"\n{'chore':30} {'prob':>5} {'act':>5} {'idle':>6} {'wrong':>6} {'alike':>6} {'miss':>6} {'median':>7} {'work':>5} {'idle':>5}")
+    print(f"{'':30} {'':>5} {'':>5} {'Done%':>6} {'Done%':>6} {'Done%':>6} {'%':>6} {'s':>7} {'sess':>5} {'sess':>5}")
+    for key, probability, activity, idle, wrong, alike, hit, median, n_pos, n_neg, note in table:
         def pct(x):
             return "-" if x is None else f"{100 * x:.1f}"
         miss = None if hit is None else 1 - hit
         print(f"{key:30} {probability if probability is not None else '-':>5} {activity if activity is not None else '-':>5} "
-              f"{pct(idle):>6} {pct(wrong):>6} {pct(miss):>6} {median if median is not None else '-':>7} "
+              f"{pct(idle):>6} {pct(wrong):>6} {pct(alike):>6} {pct(miss):>6} {median if median is not None else '-':>7} "
               f"{n_pos:>5} {n_neg:>5}  {note}")
     print(f"All chores together, now the defaults: probability {defaults['min_probability']}, activity "
-          f"{defaults['min_activity']}: Done in {everyone[2][shared]:.1%} of work, {everyone[0][shared]:.1%} of idle "
-          f"and {everyone[1][shared]:.1%} of wrong-chore sessions.")
+          f"{defaults['min_activity']}: Done in {everyone[3][shared]:.1%} of work, {everyone[0][shared]:.1%} of idle, "
+          f"{everyone[1][shared]:.1%} of wrong-chore and {everyone[2][shared]:.1%} of look-alike sessions.")
     real, false = told_to_parents(played, {row[0]: row[1:3] for row in table})
     band = (config.get("evidence_bands") or {}).get("probability", 0.6)
     for name, group in (("real work", real), ("everything else", false)):
@@ -351,8 +362,9 @@ def main():
         "assigned_odds": odds, "idle_rate": args.idle_rate, "wrong_rate": args.wrong_rate, "within": args.within,
         "shared_sessions": args.shared_sessions, "defaults": defaults,
         "chores": {row[0]: {"min_probability": row[1], "min_activity": row[2], "idle_false_trigger": row[3],
-                            "wrong_chore_trigger": row[4], "work_hit": row[5], "median_seconds_to_done": row[6],
-                            "work_sessions": row[7], "idle_sessions": row[8], "note": row[9]} for row in table},
+                            "wrong_chore_trigger": row[4], "look_alike_trigger": row[5], "work_hit": row[6],
+                            "median_seconds_to_done": row[7], "work_sessions": row[8], "idle_sessions": row[9],
+                            "note": row[10]} for row in table},
     })
     print(f"\nWrote backend/resources/model_config.json (version {config['version']}) and artifacts/work/calibration.json.")
 

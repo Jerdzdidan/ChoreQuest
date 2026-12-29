@@ -1,5 +1,5 @@
 {
-  "version": "calibrated-20261226-2038",
+  "version": "calibrated-20261230-0444",
   "trained_model": "stage2",
   "input_size": 192,
   "frames_per_second": 4,
@@ -28,14 +28,15 @@
     "tend_the_plants",
     "tidy_your_things",
     "read_a_book",
+    "wash_the_vegetables",
+    "do_your_homework",
     "other"
   ],
-  "other_class": 22,
+  "other_class": 24,
   "watched_as": {
     "wash_your_lunch_box": "wash_the_dishes",
     "wipe_the_kitchen_counter": "clear_and_wipe_the_table",
-    "wash_the_rice": "prepare_a_simple_snack",
-    "wash_the_vegetables": "prepare_a_simple_snack",
+    "wash_the_rice": "wash_the_vegetables",
     "help_prepare_a_meal": "prepare_a_simple_snack",
     "mop_the_floor": "sweep_the_floor",
     "clean_the_mirror": "wipe_the_window",
@@ -48,8 +49,7 @@
     "tidy_a_shelf": "tidy_your_things",
     "pack_your_school_bag": "tidy_your_things",
     "plant_a_seedling": "tend_the_plants",
-    "do_your_homework": "read_a_book",
-    "practise_your_writing": "read_a_book"
+    "practise_your_writing": "do_your_homework"
   },
   "scenes": [
     "bedroom",
@@ -61,19 +61,20 @@
   "outputs": {
     "chore": [
       0,
-      23
+      25
     ],
-    "activity": 23,
+    "activity": 25,
     "scene": [
-      24,
-      29
+      26,
+      31
     ]
   },
-  "temperature": 0.91,
+  "temperature": 0.89,
   "movement_energy_grid": 16,
-  "backbone_cosine": 0.9818,
+  "backbone_cosine": 0.9802,
   "backbone_float_layers": [
-    "backbone_1/mobilenetv2_1.00_192_1/expanded_conv_depthwise_relu_1/Relu6"
+    "backbone_1/mobilenetv2_1.00_192_1/expanded_conv_depthwise_relu_1/Relu6",
+    "backbone_1/mobilenetv2_1.00_192_1/block_2_depthwise_relu_1/Relu6"
   ],
-  "converted_at": "2026-12-26T21:00:42"
+  "converted_at": "2026-12-30T05:15:13"
 }

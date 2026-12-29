@@ -1,7 +1,7 @@
 """M6 on a PC with no GPU: the last CNN blocks, the LSTM and the heads, trained on
 pictures altered the way phones differ.
 
-    python ml/11_train_on_cpu.py [--cache FOLDER] [--windows 2000] [--step NAME]
+    python ml/11_train_on_cpu.py [--cache FOLDER] [--windows 2000] [--step NAME] [--blocks FILE]
 
 05 trains on saved features of untouched clips, so its model knows only the
 cameras the public datasets were filmed with. 06 alters every picture and trains
@@ -21,8 +21,10 @@ one of them):
    ImageNet made it, so it runs once per picture and what it gives is kept, at
    eight bits a number. --windows sets how many windows a chore gets, shared out
    over its homes so that one busy kitchen does not outweigh ten others; "other"
-   gets four times as many. The clips of the validation homes go through as the
-   phone would see them.
+   gets four times as many, the same from each dataset: shared over homes alone,
+   kitchens got one in ten, and fruit only moved about at a sink passed for
+   washing it (QA, 28 December 2026). The clips of the validation homes go
+   through as the phone would see them.
 2. blocks. The CNN from --from-block on (10; BatchNorm frozen, as in 06) learns
    to name the chore from a few pictures of a window at a time, their features
    averaged. The epoch that does best on the validation homes is kept. This is
@@ -37,6 +39,14 @@ one of them):
 4. head. The projection, the LSTM and the three heads learn from those, 16 frames
    at a time. Part of the features are dropped, and the best epoch on the
    validation homes is kept.
+
+--blocks takes blocks tuned before in place of step 2, and the model in the app
+was made that way on 30 December 2026. Its blocks are the average of 26 December,
+when washing food still counted as making a snack and homework as reading; only its
+head has learned today's chores. Two new runs on today's chores did worse in the
+validation homes none of the runs had seen (macro-F1 0.490 against 0.503, each
+with a head trained in step 4, and worse at telling fruit from mugs), and the
+average of all four was no better either.
 
 In steps 2 and 4 windows are blended in pairs, most of them only slightly, and
 the weights kept are a running average of the last steps': both hold up better in
@@ -124,9 +134,9 @@ def chunks_of(clips):
 
 def plan(clips, windows):
     """The windows to draw, as (chunk, how many) with at most AT_ONCE each:
-    `windows` a chore (OTHER_SHARE times that for "other"), shared over its
-    homes by the square root of what each has filmed, and over a home's
-    chunks by their length."""
+    `windows` a chore (OTHER_SHARE times that for "other", the same from each
+    dataset), shared over its homes by the square root of what each has
+    filmed, and over a home's chunks by their length."""
     chunks = chunks_of(clips)
     seconds = [sum(p.clip_seconds(c) for c in chunk) for chunk in chunks]
     counts = np.zeros(len(chunks), int)
@@ -136,6 +146,9 @@ def plan(clips, windows):
         for i in mine:
             homes[chunks[i][0]["household"]] += seconds[i]
         weight = np.array([homes[chunks[i][0]["household"]] ** -0.5 * seconds[i] for i in mine])
+        if label == "other":
+            sources = np.array([chunks[i][0]["source"] for i in mine])
+            weight = weight / [weight[sources == source].sum() for source in sources]
         wanted = windows * (OTHER_SHARE if label == "other" else 1)
         # Even steps along the running total: every chunk gets its share, to
         # within one window.
@@ -793,6 +806,7 @@ def settings(argv=None):
     parser.add_argument("--from-block", type=int, default=10, help="the first of the CNN's blocks that learns (7 at least; default 10)")
     parser.add_argument("--runs", type=int, default=2, help="how often the blocks are tuned, for the average of them all (default 2)")
     parser.add_argument("--keep", type=float, default=0.35, help="how much of ImageNet's own weights that average keeps (default 0.35)")
+    parser.add_argument("--blocks", help="blocks tuned before (a blocks.weights.h5), taken as they are in place of step 2")
     parser.add_argument("--blocks-epochs", type=int, default=6)
     parser.add_argument("--blocks-rate", type=float, default=2e-4)
     parser.add_argument("--batch-head", type=int, default=128)
@@ -849,7 +863,10 @@ def main():
     scale = cache.load("scale.npy")
     seen = going_on(cache, videos) if videos else None
 
-    tuned, told = p.WORK / "blocks.weights.h5", p.WORK / HISTORY
+    tuned = Path(args.blocks) if args.blocks else p.WORK / "blocks.weights.h5"
+    if args.blocks and not tuned.exists():
+        p.fail(f"{tuned} is missing")
+    told = tuned.with_name(HISTORY)
     metrics = json.loads(told.read_text()) if told.exists() else {}
     if wanted("blocks") and not tuned.exists():
         saved, low = cache.load("val.npz"), cache.load("val_low.npy", mmap_mode="r")
@@ -884,7 +901,8 @@ def main():
 
     if wanted("features"):
         for name in ("train", "val", *(["more"] if videos else [])):
-            if not cache.path(f"{name}_pooled.npy").exists():
+            # Those in the cache may come from other blocks.
+            if args.blocks or not cache.path(f"{name}_pooled.npy").exists():
                 np.save(cache.path(f"{name}_pooled.npy"),
                         pooled_features(cnn, cache.load(f"{name}_low.npy", mmap_mode="r"), scale, keras, tf, name, args.jobs))
 
